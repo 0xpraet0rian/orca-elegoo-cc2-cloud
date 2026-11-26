@@ -706,6 +706,8 @@ class Hub:
         self.samples = collections.deque(maxlen=1800)     # [t_ms, nozzle, nozzle_t, bed, bed_t, chamber, model%, aux%, case%]
         self.cmdlog = collections.deque(maxlen=400)       # commands sent to the printer (console)
         self.cmd_id = 0
+        self.canvas = None                                # last 2005 canvas_info (for the filament sync)
+        self.canvas_logged = False
         self.s_cursor = 0
         self.c_cursor = 0
         self.data_lock = threading.Lock()
@@ -1390,10 +1392,67 @@ class Hub:
             self.cmdlog.append({"id": self.cmd_id, "t": int(time.time() * 1000), "src": src or getattr(self.tl, "src", "tab"),
                                 "label": label, "detail": detail or "", "ok": bool(ok), "err": (err or "")[:240], "ms": int(ms)})
 
+    GENERIC_FILA = {"PLA": "GFL99", "PETG": "GFG99", "ABS": "GFB99", "ASA": "GFB98", "TPU": "GFU99",
+                    "PA": "GFN99", "PC": "GFC99", "PVA": "GFS99"}
+
+    def _set_canvas(self, info):
+        if isinstance(info, dict) and info.get("canvas_list") is not None:
+            self.canvas = info
+            if not self.canvas_logged:
+                self.canvas_logged = True
+                try:
+                    t = next(t for c in info["canvas_list"] for t in c.get("tray_list", []) if t.get("filament_type"))
+                    self.log("canvas sample tray: %s" % json.dumps(t)[:300])
+                except Exception:
+                    pass
+
+    def _refresh_canvas(self):
+        try:
+            self.request(2005, {}, timeout=15)
+        except Exception:
+            pass
+
+    def _ams_block(self):
+        """Canvas slots in the shape Orca's Bambu parser reads, so the sidebar sync button works."""
+        ci = _dict(self.canvas)
+        units, unit_bits, tray_bits = [], 0, 0
+        for cv in ci.get("canvas_list", []) or []:
+            if not isinstance(cv, dict) or not cv.get("connected", True):
+                continue
+            cid = int(_num(cv.get("canvas_id")))
+            if not 0 <= cid < 4:
+                continue
+            trays = []
+            for t in cv.get("tray_list", []) or []:
+                tid = int(_num(t.get("tray_id")))
+                if not 0 <= tid < 4:
+                    continue
+                ftype = str(t.get("filament_type") or "").upper()
+                loaded = bool(ftype or t.get("filament_name"))
+                base = ftype.split("-")[0].split(" ")[0]
+                idx = str(t.get("filament_code") or "") or self.GENERIC_FILA.get(ftype) or self.GENERIC_FILA.get(base, "")
+                col = "".join(ch for ch in str(t.get("filament_color") or "") if ch in "0123456789abcdefABCDEF").upper()
+                col = (col + "FF") if len(col) == 6 else (col if len(col) == 8 else "FFFFFFFF")
+                trays.append({"id": str(tid), "tag_uid": "0", "tray_info_idx": idx if loaded else "", "tray_type": ftype,
+                              "tray_color": col, "tray_sub_brands": str(t.get("brand") or t.get("filament_name") or ""),
+                              "remain": -1, "tray_weight": "0", "tray_diameter": "1.75", "tray_temp": "0",
+                              "tray_time": "0", "bed_temp_type": "0", "bed_temp": "0",
+                              "nozzle_temp_max": "0", "nozzle_temp_min": "0", "xcam_info": "", "tray_uuid": "0"})
+                if loaded:
+                    tray_bits |= 1 << (cid * 4 + tid)
+            units.append({"id": str(cid), "humidity": "4", "temp": "0", "tray": trays})
+            unit_bits |= 1 << cid
+        if not units:
+            return None
+        return {"ams": units, "ams_exist_bits": "%x" % unit_bits, "tray_exist_bits": "%x" % tray_bits, "version": 1}
+
     def request(self, method, params=None, timeout=20):
         t0, err = time.time(), None
         try:
-            return self._request(method, params, timeout)
+            r = self._request(method, params, timeout)
+            if method == 2005:
+                self._set_canvas(_dict(r).get("canvas_info"))
+            return r
         except Exception as e:
             err = str(e)
             raise
@@ -1424,6 +1483,7 @@ class Hub:
                     self._record_sample()
                 except Exception:
                     return
+            self._refresh_canvas()
         threading.Thread(target=run, daemon=True, name="cc2-poke").start()
 
     def _request(self, method, params=None, timeout=20):
@@ -1514,6 +1574,9 @@ class Hub:
             "gcode_file": str(ps.get("filename", "") or ""),
             "print_type": "local", "wifi_signal": "-50dBm", "hw_ver": "", "sw_ver": str(sw),
         }}
+        ams = self._ams_block()
+        if ams:
+            msg["print"]["ams"] = ams
         if fn:
             try:
                 fn(self.sn, json.dumps(msg))
@@ -1548,12 +1611,15 @@ class Hub:
         self.poll_stop = ev
 
         def run():
-            fails = 0
+            fails, n = 0, 0
             while not ev.is_set():
                 try:
                     self.request(1002, {}, timeout=15)
                     self._record_sample()
                     fails = 0
+                    if self.canvas is None or (n % 12 == 0 and self.is_idle()):
+                        self._refresh_canvas()
+                    n += 1
                 except Exception as e:
                     self.log("poll: %s" % e)
                     fails += 1
@@ -1975,6 +2041,23 @@ class CC2Agent(pa.PrinterAgentBase):
     set_on_local_message_fn = _setter("local_message")
     set_queue_on_main_fn = _setter("queue_main")
     del _setter
+
+    # ---- filament sync (Orca shows its sidebar sync button when the mode is not None_; data rides on the status push)
+    def get_filament_sync_mode(self):
+        fsm = getattr(pa, "FilamentSyncMode", None)
+        return getattr(fsm, "Subscription", 0) if fsm is not None else 0
+
+    def fetch_filament_info(self, dev_id, sync_mode=None):
+        try:
+            if HUB.canvas is None:
+                _in_plugin_thread(HUB._refresh_canvas)
+            if HUB.canvas is None:
+                return False
+            HUB._emit_status()
+            return True
+        except Exception as e:
+            HUB.log("fetch_filament_info: %s" % e)
+            return False
 
     # ---- discovery / selection
     def start_discovery(self, start, sending):
