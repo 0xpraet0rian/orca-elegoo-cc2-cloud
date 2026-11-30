@@ -1,5 +1,5 @@
 ================================================================================
-  ELEGOO CC2 CLOUD                                                    v0.5.0
+  ELEGOO CC2 CLOUD                                                    v1.0.2
   OrcaSlicer plugin for the Elegoo Centauri Carbon 2, over the Elegoo cloud
 ================================================================================
 

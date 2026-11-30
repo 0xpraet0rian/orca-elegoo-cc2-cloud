@@ -6,7 +6,7 @@
 # name = "Elegoo CC2 Cloud"
 # description = "Send gcode to and control an Elegoo Centauri Carbon 2 from OrcaSlicer through the Elegoo cloud: upload, start/pause/stop, live status. Reuses your ElegooSlicer login (close ElegooSlicer while connected)."
 # author = "0xpraet0rian"
-# version = "0.5.0"
+# version = "1.0.2"
 # ///
 """
 Elegoo Centauri Carbon 2 - cloud printer agent for OrcaSlicer 2.5.x
@@ -1427,6 +1427,7 @@ class Hub:
     def _set_canvas(self, info):
         if isinstance(info, dict) and info.get("canvas_list") is not None:
             self.canvas = info
+            self._log_slots()
             if not self.canvas_logged:
                 self.canvas_logged = True
                 try:
@@ -1434,6 +1435,26 @@ class Hub:
                     self.log("canvas sample tray: %s" % json.dumps(t)[:300])
                 except Exception:
                     pass
+
+    def _log_slots(self):
+        """Console entry whenever the Canvas slots that Orca's filament sync would read change."""
+        ams = self._ams_block()
+        if not ams:
+            return
+        parts, ids = [], []
+        for u in ams["ams"]:
+            for t in u["tray"]:
+                if not t["tray_type"]:
+                    continue
+                parts.append("%s%d %s #%s" % ("ABCD"[int(u["id"])], int(t["id"]) + 1, t["tray_type"], t["tray_color"][:6]))
+                if t["tray_info_idx"] and t["tray_info_idx"] not in ids:
+                    ids.append(t["tray_info_idx"])
+        sig = "|".join(parts) + "/" + ",".join(ids)
+        if sig == getattr(self, "_slots_sig", None):
+            return
+        self._slots_sig = sig
+        self._log_entry("Filament slots for Orca", ", ".join(parts) + (" (filament id %s)" % ", ".join(ids) if ids else "")
+                        + " - press Orca's sync button in the Filament section to use them", True, "", 0, src="orca")
 
     def _refresh_canvas(self):
         try:
@@ -1679,6 +1700,8 @@ class Hub:
     def _alias_selected(self, dev_id):
         """Orca uses a machine id that is not our serial: make it a live machine too."""
         try:
+            if dev_id not in self.hosts:
+                self._log_entry("Orca link", "machine %s now receives status and filament slots" % dev_id, True, "", 0, src="orca")
             self.hosts.add(dev_id)
             self._announce(dev_id, "127.0.0.1")
             self.log("Orca selected machine %s; mirroring status to it" % dev_id)
@@ -2109,7 +2132,7 @@ class CC2Agent(pa.PrinterAgentBase):
 
     def get_agent_info(self):
         i = pa.AgentInfo()
-        i.id, i.name, i.version = AGENT_ID, "Elegoo CC2 (cloud)", "0.5.0"
+        i.id, i.name, i.version = AGENT_ID, "Elegoo CC2 (cloud)", "1.0.2"
         i.description = "Elegoo Centauri Carbon 2 via the Elegoo cloud"
         return i
 
