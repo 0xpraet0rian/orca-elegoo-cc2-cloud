@@ -1579,16 +1579,13 @@ class Hub:
         ams = self._ams_block()
         if ams:
             msg["print"]["ams"] = ams
-        if fn:
+        if True:
             if self.ver_n % 12 == 0:
                 self._send_version()
             self.ver_n += 1
             payload = json.dumps(msg)
             for did in self._dev_ids():
-                try:
-                    fn(did, payload)
-                except Exception as e:
-                    self.logs.append("local_message cb failed: %r" % e)
+                self._deliver("local_message", did, payload)
 
         def pc(k):
             return int(round(_num(_dict(fans.get(k)).get("speed")) * 100 / 255.0))
@@ -1602,6 +1599,31 @@ class Hub:
                     "model_fan": pc("fan"), "aux_fan": pc("aux_fan"), "case_fan": pc("box_fan"),
                     "light": _num(_dict(s.get("led")).get("status")) == 1})
 
+    def _deliver(self, key, *args):
+        fn = self.cb.get(key)
+        self.deliv_n = getattr(self, "deliv_n", 0) + 1
+        if not fn:
+            if self.deliv_n <= 3:
+                self.log("deliver %s: Orca has not registered this callback" % key)
+            return False
+        q = self.queue_main
+
+        def call():
+            try:
+                fn(*args)
+                if self.deliv_n <= 6:
+                    self.log("deliver %s ok (%s)" % (key, "main thread" if q else "direct"))
+            except Exception as e:
+                self.log("deliver %s failed: %r" % (key, e))
+        if q:
+            try:
+                q(call)
+                return True
+            except Exception as e:
+                self.log("queue_on_main failed (%r); calling directly" % (e,))
+        call()
+        return True
+
     def _version_msg(self):
         sw = str(_dict(self.attrs.get("software_version")).get("ota_version", "") or "") or "1.0.0"
         return {"info": {"command": "get_version", "sequence_id": "0", "result": "success", "reason": "",
@@ -1609,15 +1631,9 @@ class Hub:
                                      "loader_ver": "", "product_name": "Centauri Carbon 2"}]}}
 
     def _send_version(self):
-        fn = self.cb.get("local_message")
-        if not fn:
-            return
         payload = json.dumps(self._version_msg())
         for did in self._dev_ids():
-            try:
-                fn(did, payload)
-            except Exception as e:
-                self.logs.append("version cb failed: %r" % e)
+            self._deliver("local_message", did, payload)
 
     def _dev_ids(self):
         ids = [self.sn]
@@ -1626,10 +1642,8 @@ class Hub:
         return ids
 
     def _announce(self, dev_id, ip="cloud"):
-        fn = self.cb.get("ssdp")
-        if fn:
-            fn(json.dumps({"dev_id": dev_id, "dev_name": self.dev_name, "dev_ip": ip, "dev_type": "Centauri Carbon 2",
-                           "dev_signal": "0", "connect_type": "lan", "bind_state": "free"}))
+        self._deliver("ssdp", json.dumps({"dev_id": dev_id, "dev_name": self.dev_name, "dev_ip": ip, "dev_type": "Centauri Carbon 2",
+                                          "dev_signal": "0", "connect_type": "lan", "bind_state": "free"}))
 
     def _alias_selected(self, dev_id):
         """Orca selected a machine id that is not our serial: make it a live machine too."""
@@ -1643,13 +1657,8 @@ class Hub:
             self.log("alias selected: %s" % e)
 
     def _fire_local_connect(self, status, msg=""):
-        fn = self.cb.get("local_connect")
-        if fn:
-            for did in self._dev_ids():
-                try:
-                    fn(status, did, msg)
-                except Exception as e:
-                    self.logs.append("local_connect cb failed: %r" % e)
+        for did in self._dev_ids():
+            self._deliver("local_connect", status, did, msg)
 
     # ---- polling (one thread, own stop event)
     def start_poll(self):
