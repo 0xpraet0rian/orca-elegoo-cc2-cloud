@@ -1411,8 +1411,14 @@ class Hub:
             self.cmdlog.append({"id": self.cmd_id, "t": int(time.time() * 1000), "src": src or getattr(self.tl, "src", "tab"),
                                 "label": label, "detail": detail or "", "ok": bool(ok), "err": (err or "")[:240], "ms": int(ms)})
 
-    GENERIC_FILA = {"PLA": "GFL99", "PETG": "GFG99", "ABS": "GFB99", "ASA": "GFB98", "TPU": "GFU99",
-                    "PA": "GFN99", "PC": "GFC99", "PVA": "GFS99"}
+    # Orca filament ids: the Elegoo profiles use E<type>B00 (Elegoo-branded) and G<type>B00 (Generic @Elegoo);
+    # the Bambu-library ids (GFL99...) are the fallback
+    ELEGOO_FILA = {"PLA": "EPLAB00", "PETG": "EPETGB00", "ABS": "EABSB00", "ASA": "EASAB00", "PC": "EPCB00",
+                   "PAHT": "EPAHTB00", "TPU": "ETPUB00"}
+    GENERIC_FILA = {"PLA": "GPLAB00", "PETG": "GPETGB00", "ABS": "GABSB00", "ASA": "GASAB00", "PC": "GPCB00",
+                    "PA": "GPAB00", "PET": "GPETB00", "TPU": "GFU99", "PVA": "GFS99"}
+    BAMBU_FILA = {"PLA": "GFL99", "PETG": "GFG99", "ABS": "GFB99", "ASA": "GFB98", "TPU": "GFU99",
+                  "PA": "GFN99", "PC": "GFC99", "PVA": "GFS99"}
 
     def _set_canvas(self, info):
         if isinstance(info, dict) and info.get("canvas_list") is not None:
@@ -1449,7 +1455,9 @@ class Hub:
                 ftype = str(t.get("filament_type") or "").upper()
                 loaded = bool(ftype or t.get("filament_name"))
                 base = ftype.split("-")[0].split(" ")[0]
-                idx = self.GENERIC_FILA.get(ftype) or self.GENERIC_FILA.get(base, "")
+                brand = str(t.get("brand") or "").lower()
+                table = self.ELEGOO_FILA if "elegoo" in brand and (ftype in self.ELEGOO_FILA or base in self.ELEGOO_FILA) else self.GENERIC_FILA
+                idx = table.get(ftype) or table.get(base) or self.BAMBU_FILA.get(ftype) or self.BAMBU_FILA.get(base, "")
                 col = "".join(ch for ch in str(t.get("filament_color") or "") if ch in "0123456789abcdefABCDEF").upper()
                 col = (col + "FF") if len(col) == 6 else (col if len(col) == 8 else "FFFFFFFF")
                 trays.append({"id": str(tid), "tag_uid": "0", "tray_info_idx": idx if loaded else "", "tray_type": ftype,
