@@ -709,6 +709,7 @@ class Hub:
         self.cmdlog = collections.deque(maxlen=400)       # commands sent to the printer (console)
         self.cmd_id = 0
         self.ver_n = 0
+        self.hosts = set()                                # machine ids Orca uses besides the serial
         self.selected = ""                                # dev_id Orca selected (physical printer host)
         self.canvas = None                                # last 2005 canvas_info (for the filament sync)
         self.canvas_logged = False
@@ -863,6 +864,8 @@ class Hub:
             self.log("on_page_message error: %r" % e)
 
     def _after_login(self):
+        for d in list(self.hosts):
+            threading.Thread(target=self._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         try:
             r = self.request(1001, {}, timeout=15)
             self.attrs = r
@@ -1651,8 +1654,9 @@ class Hub:
 
     def _dev_ids(self):
         ids = [self.sn]
-        if self.selected and self.selected != self.sn:
-            ids.append(self.selected)
+        for d in sorted(self.hosts | ({self.selected} if self.selected else set())):
+            if d and d not in ids:
+                ids.append(d)
         return ids
 
     def _announce(self, dev_id, ip="cloud"):
@@ -1660,8 +1664,9 @@ class Hub:
                                           "dev_signal": "0", "connect_type": "lan", "bind_state": "free"}))
 
     def _alias_selected(self, dev_id):
-        """Orca selected a machine id that is not our serial: make it a live machine too."""
+        """Orca uses a machine id that is not our serial: make it a live machine too."""
         try:
+            self.hosts.add(dev_id)
             self._announce(dev_id, "127.0.0.1")
             self.log("Orca selected machine %s; mirroring status to it" % dev_id)
             self._emit_status()
@@ -2069,6 +2074,7 @@ BRIDGE = None
 
 
 def _start_bridge():
+    HUB.hosts.add("127.0.0.1:%d" % BRIDGE_PORT)
     threading.Thread(target=_watchdog, daemon=True, name="cc2-watchdog").start()
     global BRIDGE
     try:
@@ -2166,21 +2172,25 @@ class CC2Agent(pa.PrinterAgentBase):
             HUB.log("orca->agent: %s" % what)
 
     def get_user_selected_machine(self):
-        self._trace("get_user_selected_machine -> %r" % (HUB.selected or HUB.sn))
-        return HUB.selected or HUB.sn
+        self._trace("get_user_selected_machine -> %r" % (HUB.sn,))
+        return HUB.sn
 
     def set_user_selected_machine(self, dev_id):
         d = str(dev_id or "")
         self._trace("set_user_selected_machine(%r)" % d)
-        HUB.selected = d
         HUB.ver_n = 0
         if d and d != HUB.sn:
+            HUB.selected = d
             threading.Thread(target=HUB._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         return 0
 
     # ---- connect
     def connect_printer(self, params):
         self._trace("connect_printer(%s)" % ", ".join("%s=%r" % (k, getattr(params, k, None)) for k in ("dev_id", "dev_ip", "dev_name") if hasattr(params, k)))
+        d = str(getattr(params, "dev_id", "") or "")
+        if d and d != HUB.sn:
+            HUB.hosts.add(d)
+            threading.Thread(target=HUB._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         def run():
             try:
                 if not SESSION.logged_in():
