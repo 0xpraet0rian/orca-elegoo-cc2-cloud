@@ -26,6 +26,7 @@ Limits of v0.1
   * Close ElegooSlicer while this plugin is connected (one cloud session per account).
   * No camera. Status-state mapping is a first guess and needs calibration on real prints.
 """
+import re
 import base64
 import collections
 import ctypes
@@ -1417,12 +1418,43 @@ class Hub:
             self.cmdlog.append({"id": self.cmd_id, "t": int(time.time() * 1000), "src": src or getattr(self.tl, "src", "tab"),
                                 "label": label, "detail": detail or "", "ok": bool(ok), "err": (err or "")[:240], "ms": int(ms)})
 
-    # Orca filament ids: the Elegoo profiles use E<type>B00 (Elegoo-branded) and G<type>B00 (Generic @Elegoo);
-    # the Bambu-library ids (GFL99...) are the fallback
-    ELEGOO_FILA = {"PLA": "EPLAB00", "PETG": "EPETGB00", "ABS": "EABSB00", "ASA": "EASAB00", "PC": "EPCB00",
-                   "PAHT": "EPAHTB00", "TPU": "ETPUB00"}
-    GENERIC_FILA = {"PLA": "GPLAB00", "PETG": "GPETGB00", "ABS": "GABSB00", "ASA": "GASAB00", "PC": "GPCB00",
-                    "PA": "GPAB00", "PET": "GPETB00", "TPU": "GFU99", "PVA": "GFS99"}
+    # Orca filament ids, read from Orca's own Elegoo profiles (they are random, e.g. "Elegoo PLA Matte @base" = OFsB2lxm).
+    # The sync links a slot to the compatible system preset with that id; no match -> "unknown filament" dialog.
+    ELEGOO_IDS = {
+        "abs": "OFxOHhZw",
+        "asa": "OFobDOW5",
+        "asa-cf": "OFryjl35",
+        "paht-cf": "OF20kXr5",
+        "pc": "OFUyDDNv",
+        "pc-fr": "OFlsTpJG",
+        "pet-cf": "OFe98A1y",
+        "petg": "OFLcd093",
+        "petg hf": "OFlP3KWq",
+        "petg pro": "OFOsHDnB",
+        "petg translucent": "OF6Ll8lK",
+        "petg-cf": "OFuUuIhR",
+        "petg-gf": "OFmveLWz",
+        "pla": "OFvgE0Zh",
+        "pla basic": "OFm06H6V",
+        "pla galaxy": "OFU1zPxE",
+        "pla glow": "OFjPXrXO",
+        "pla marble": "OFfuhviw",
+        "pla matte": "OFsB2lxm",
+        "pla pro": "OF1hznGB",
+        "pla silk": "OFXz7Mwx",
+        "pla sparkle": "OFhcYzR8",
+        "pla translucent2": "OFn1QaY3",
+        "pla wood": "OFWYtgCa",
+        "pla+": "OFBUIlZ7",
+        "pla-cf": "OFln72PT",
+        "rapid petg": "OFLXvuMr",
+        "rapid pla+": "OFkhhUS0",
+        "rapid tpu 95a": "OF30Ftju",
+        "tpu 95a": "OFqHQNoZ"
+    }
+    GENERIC_IDS = {"abs": "OFY9muEs", "asa": "OFLPAxz3", "pa": "OFg8ndtj", "pc": "OFLakOUI", "pet": "OF6MOPWx", "petg": "OFYPdQJh", "pla": "OFDSrzZ8"}
+    # plain type -> the Elegoo preset used for it (the generic presets are not compatible with the Centauri Carbon 2)
+    TYPE_PRESET = {"PLA": "pla", "PETG": "petg", "ABS": "abs", "ASA": "asa", "PC": "pc", "TPU": "tpu 95a"}
     # types in ElegooSlicer's filament table (code 0x0000-0x0E01) without a generic Orca/Elegoo preset: nearest family
     FAMILY = {"CPE": "PETG", "BVOH": "PVA", "EVA": "TPU", "HIPS": "ABS", "PP": "PA", "PPA": "PA", "PPS": "PA"}
     BAMBU_FILA = {"PLA": "GFL99", "PETG": "GFG99", "ABS": "GFB99", "ASA": "GFB98", "TPU": "GFU99",
@@ -1491,11 +1523,10 @@ class Hub:
                 ftype = str(t.get("filament_type") or "").upper()
                 loaded = bool(ftype or t.get("filament_name"))
                 base = ftype.split("-")[0].split(" ")[0]
-                brand = str(t.get("brand") or "").lower()
-                table = self.ELEGOO_FILA if "elegoo" in brand and (ftype in self.ELEGOO_FILA or base in self.ELEGOO_FILA) else self.GENERIC_FILA
                 fam = self.FAMILY.get(base, base)
-                idx = (table.get(ftype) or table.get(base) or table.get(fam) or self.GENERIC_FILA.get(fam)
-                       or self.BAMBU_FILA.get(ftype) or self.BAMBU_FILA.get(fam) or ("GFL99" if loaded else ""))
+                nm = re.sub(r"\s+", " ", str(t.get("filament_name") or "").strip().lower())
+                idx = (self.ELEGOO_IDS.get(nm) or self.ELEGOO_IDS.get(self.TYPE_PRESET.get(base, "")) or self.GENERIC_IDS.get(base.lower())
+                       or self.GENERIC_IDS.get(fam.lower()) or self.BAMBU_FILA.get(ftype) or self.BAMBU_FILA.get(fam) or ("GFL99" if loaded else ""))
                 col = "".join(ch for ch in str(t.get("filament_color") or "") if ch in "0123456789abcdefABCDEF").upper()
                 col = (col + "FF") if len(col) == 6 else (col if len(col) == 8 else "FFFFFFFF")
                 trays.append({"id": str(tid), "tag_uid": "0", "tray_info_idx": idx if loaded else "", "tray_type": ftype,
