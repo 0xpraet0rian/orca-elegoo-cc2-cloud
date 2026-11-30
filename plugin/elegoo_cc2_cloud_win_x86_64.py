@@ -18,8 +18,8 @@ Architecture
   * Python  : agent (discovery, connect, status mapping, upload, print), HTTP to matrix.elegoo.com
   * JS page : the "Elegoo CC2" tab loads Agora Web RTM and is only a transport
               (commands are published over RTM; the cloud has no other command path)
-  * Auth    : reuses the ElegooSlicer login (DPAPI blob %APPDATA%\\ElegooSlicer\\user\\user_info).
-              The token is never refreshed here (that would sign ElegooSlicer out).
+  * Auth    : Elegoo browser sign-in and an encrypted local session (Windows DPAPI); an opt-in button can
+              import the ElegooSlicer session instead (token only).
 
 Limits of v0.1
   * Open the "Elegoo CC2" tab once per Orca session so the RTM page exists.
@@ -605,17 +605,17 @@ def _prefs_get():
         d = json.loads(_read_bytes(PREFS_FILE).decode("utf-8"))
     except Exception:
         d = {}
-    return {"theme": d.get("theme") if d.get("theme") in THEMES else "simple-dark", "cam": d.get("cam") is not False, "autostart": d.get("autostart") is not False}
+    return {"theme": d.get("theme") if d.get("theme") in THEMES else "simple-dark", "cam": d.get("cam") is not False, "start_after_upload": d.get("start_after_upload") is not False}
 
 
-def _prefs_set(theme=None, cam=None, autostart=None):
+def _prefs_set(theme=None, cam=None, start_after_upload=None):
     d = _prefs_get()
     if theme in THEMES:
         d["theme"] = theme
     if cam is not None:
         d["cam"] = bool(cam)
-    if autostart is not None:
-        d["autostart"] = bool(autostart)
+    if start_after_upload is not None:
+        d["start_after_upload"] = bool(start_after_upload)
     os.makedirs(os.path.dirname(PREFS_FILE), exist_ok=True)
     with open(PREFS_FILE, "w", encoding="utf-8") as f:
         json.dump(d, f)
@@ -1012,7 +1012,7 @@ class Hub:
         if m == "prefs_get":
             return _prefs_get()
         if m == "prefs_set":
-            return _prefs_set(p.get("theme"), p.get("cam"), p.get("autostart"))
+            return _prefs_set(p.get("theme"), p.get("cam"), p.get("start_after_upload"))
         if m == "open_url":
             url = str(p.get("url", ""))
             if url not in OPEN_OK:
@@ -2070,8 +2070,8 @@ class LanBridge(LoginProxy):
             HUB.log("bridge upload failed: %s" % e)
             return self._json(c, {"error_code": -1, "message": str(e)[:200]})
         HUB._log_entry("Orca upload", "%s (%.1f MB)" % (name, len(data) / 1048576.0), True, "", (time.time() - t0) * 1000)
-        if _prefs_get().get("autostart"):
-            threading.Thread(target=self._autostart, args=(name, data), daemon=True, name="cc2-autostart").start()
+        if _prefs_get().get("start_after_upload"):
+            threading.Thread(target=self._start_after_upload, args=(name, data), daemon=True, name="cc2-start-after").start()
         else:
             HUB._post({"type": "note", "text": "Received %s from Orca - press Print on it in Printer files" % name, "kind": "ok"})
         return self._json(c, {"error_code": 0, "message": "OK"})
@@ -2082,7 +2082,7 @@ class LanBridge(LoginProxy):
         m = re.search(rb"; filament_type = ([^\r\n]*)", data[-200000:])
         return [x.strip().upper() for x in m.group(1).decode("latin-1").split(";")] if m else []
 
-    def _autostart(self, name, data):
+    def _start_after_upload(self, name, data):
         HUB.tl.src = "orca"
         t0 = time.time()
         try:
@@ -2863,7 +2863,7 @@ async function handle(m){
   else if(m.type==='note'){ note(m.text,m.kind); }
   else if(m.type==='samples'){ for(const s of (m.items||[])) SAMPLES.push(s); if(SAMPLES.length>1800) SAMPLES.splice(0,SAMPLES.length-1800); scheduleDraw(); }
   else if(m.type==='cmdlog'){ (m.items||[]).forEach(addCmd); }
-  else if(m.type==='prefs'){ PREFS={theme:m.theme||'simple-dark',cam:m.cam!==false,autostart:m.autostart!==false}; applyTheme(); }
+  else if(m.type==='prefs'){ PREFS={theme:m.theme||'simple-dark',cam:m.cam!==false,start_after_upload:m.start_after_upload!==false}; applyTheme(); }
   else if(m.type==='connstat'){ const e=$('aStat'); e.textContent=m.text; e.style.color=m.kind==='bad'?'var(--bad)':(m.kind==='ok'?'var(--ok)':''); }
   else if(m.type==='account'){ renderAccount(m); }
   else if(m.type==='conn'){ setChip('cPr','Printer: '+(m.printer?'online':'offline'),m.printer?'ok':'bad'); if(m.msg) note(m.msg,m.printer?'ok':'bad'); if(!m.printer){ $('ctl').classList.add('off'); $('ctlHint').style.display='block'; $('aStat').textContent=m.msg||'Printer is offline in the Elegoo cloud'; $('aStat').style.color='var(--bad)'; } }
@@ -2876,14 +2876,14 @@ setInterval(()=>P({type:'pull'}),300);
 
 /* ---------- controls ---------- */
 /* ---------- theme, links ---------- */
-let PREFS={theme:'simple-dark',cam:true,autostart:true};
-function applyTheme(){ const t=['simple-dark','simple-light','0x'].includes(PREFS.theme)?PREFS.theme:'simple-dark'; document.documentElement.dataset.theme=t; $('thTheme').value=t; $('camAuto').checked=PREFS.cam!==false; $('autoPrint').checked=PREFS.autostart!==false; try{ scheduleDraw(); }catch(e){} }
+let PREFS={theme:'simple-dark',cam:true,start_after_upload:true};
+function applyTheme(){ const t=['simple-dark','simple-light','0x'].includes(PREFS.theme)?PREFS.theme:'simple-dark'; document.documentElement.dataset.theme=t; $('thTheme').value=t; $('camAuto').checked=PREFS.cam!==false; $('autoPrint').checked=PREFS.start_after_upload!==false; try{ scheduleDraw(); }catch(e){} }
 $('bGuide').onclick=()=>{ $('guideBg').style.display='flex'; };
 $('gClose').onclick=()=>{ $('guideBg').style.display='none'; };
 $('guideBg').addEventListener('click',e=>{ if(e.target===$('guideBg')) $('guideBg').style.display='none'; });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') $('guideBg').style.display='none'; });
 $('thTheme').onchange=()=>{ PREFS.theme=$('thTheme').value; applyTheme(); call('prefs_set',PREFS).catch(()=>{}); };
-$('autoPrint').onchange=()=>{ PREFS.autostart=$('autoPrint').checked; call('prefs_set',PREFS).catch(()=>{}); };
+$('autoPrint').onchange=()=>{ PREFS.start_after_upload=$('autoPrint').checked; call('prefs_set',PREFS).catch(()=>{}); };
 $('camAuto').onchange=()=>{ PREFS.cam=$('camAuto').checked; call('prefs_set',PREFS).catch(()=>{}); };
 applyTheme();
 document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('[data-open]'); if(a){ e.preventDefault(); call('open_url',{url:a.dataset.open}).catch(()=>note('Could not open the link','bad')); } });
