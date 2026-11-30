@@ -2193,8 +2193,13 @@ class CC2Agent(pa.PrinterAgentBase):
             threading.Thread(target=HUB._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         def run():
             try:
-                if not SESSION.logged_in():
-                    raise RuntimeError("Not signed in: open the Elegoo CC2 tab and use Sign in.")
+                if not SESSION.logged_in() or not HUB.page_ready:
+                    # Orca asks for a connection at start-up, before the tab (which hosts the cloud link) exists:
+                    # no error popup; the link comes up by itself once the tab is open and signed in
+                    HUB.was_connected = True
+                    HUB.want_poll = True
+                    HUB.log("connect_printer deferred: the cloud link starts when the Elegoo CC2 tab is open and signed in")
+                    return
                 HUB.ensure_login()
                 HUB.request(1001, {}, timeout=15)
                 HUB.was_connected = True
