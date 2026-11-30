@@ -27,7 +27,7 @@
 |---|---|
 | **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by filament type; switch off with *Start after Orca upload*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
-| **Filament sync** | The Canvas slots (type and colour) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them (set *Preferences > Filament sync mode* to *Filament & Color*; *Color only* just recolours the filaments you already have). Orca may show a note that the slots were mapped to generic presets, because the printer reports slots as generic PLA |
+| **Filament sync** | The Canvas slots (type, colour and Elegoo's filament name) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them. Set *Preferences > Filament sync mode* to *Filament & Color* for the full list; *Color only* just recolours the filaments you already have. Slots are linked to the matching Elegoo preset (for example *PLA Matte* to *Elegoo PLA Matte*); types without an Elegoo preset use Orca's generic ones |
 | **Send G-code** | A button in the tab: pick a `.gcode` or `.gcode.3mf` with the Windows file dialog and upload it to the printer, then start it from *Printer files* |
 | **Control tab** | Print (pause, resume, stop, speed), temperatures, motion with homing, fans, light, Canvas filament load and unload, files, print history |
 | **Camera** | Live view from the printer. It starts by itself when the printer connects (switch off with *Auto-start*), and the picture can be resized or shown full screen |
@@ -45,23 +45,31 @@
 
 ## Status
 
-An early, personal-use build, developed against one printer. What is known:
+A personal-use build, developed and tested by its author against one printer (Centauri Carbon 2 with Canvas, Orca
+2.5.2 on Windows). Everything below was exercised on the real printer unless marked otherwise.
 
 | Area | State |
 |---|---|
-| Cloud HTTP: device list, Agora tokens, upload URL and upload | verified live |
-| Commands over RTM: `1001`, `1002`, `1044`, `1057`, `1047`, `2005` | verified live |
-| Camera: joining the RTC channel and playing the video | verified live (in a browser and from the tab) |
-| Sign-in through the local pass-through, session capture and auto-connect | verified in Orca |
-| Status and controls in the tab | live values shown; a temperature target and axis movement were seen taking effect |
-| *Print* from Orca through the local Elegoo Link bridge (upload, printer download, start command) | verified from Orca: the console showed upload, download and a successful start; slot matching with several colours not verified |
-| Light, fans, speed, filament load and unload, auto refill | parameters copied from ElegooSlicer's own page, **not verified on the printer** |
-| Files and print history over the cloud API | endpoints taken from the public SDK, **not verified on the printer** |
-| Pause state | read from the status table of the SDK; never seen on a real print |
-| Filament slot decoding from `ams_mapping` | a guess (`canvas * 4 + tray`), logged on the first run |
+| Cloud HTTP: device list, Agora tokens, upload URL and upload | works |
+| Sign-in through the local pass-through, session capture, auto-connect, reconnect after a drop | works |
+| Commands over RTM (status, files, canvas, history, motion, temperature, fans, light, speed, filament) | works |
+| Camera (live view, resize, full screen) | works |
+| Motion with homing and the X / Y / Z read-out | works |
+| Temperatures, fans, light, print speed | works |
+| Pause, resume, stop | works |
+| Filament load / unload (Canvas) | works |
+| Printer files (list, paging, delete) and print history (paging) | works |
+| Start a print from *Printer files* with the slot picker | works |
+| Several colours mapped to the right Canvas slots | works |
+| Orca's *Print* button through the local Elegoo Link bridge, with the automatic start | works |
+| *Send G-code...* button | works |
+| Temperature / fan graphs, command console | works |
+| Orca's *Synchronize filament list* from the Canvas slots | works; may show a note about generic presets (see below) |
 | Files of 500 MB or more | not implemented |
 | LAN mode | not supported |
 | Orca's *Print plate* path (filament dialog) for a non-Bambu printer | not possible in stock Orca; see *How it works* |
+
+Other Elegoo models and other Orca versions are untested.
 
 ## Install
 
@@ -82,6 +90,10 @@ Notes:
 - **Close ElegooSlicer** while connected: the Elegoo account allows one cloud session at a time.
 - Reinstalling a plugin makes Orca delete its folder. The session and settings are kept outside it, so you do not
   have to sign in again after an update.
+- **After reinstalling, close Orca completely and start it again.** The old plugin instance stays in memory and keeps
+  the bridge port.
+- The last Canvas slots are cached, so the filament sync works right after Orca starts; they are refreshed as soon as
+  the cloud link is up.
 
 ## Using the tab
 
@@ -141,7 +153,17 @@ tables are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - Print history shows the raw status code reported by the printer; its meaning is not documented anywhere I found.
 - The first chunk of a Print waits for the whole cloud transfer (about two minutes for 5 MB), so Orca sits at 99% for a while.
 - Orca's plugin API is new and its printer-agent support is marked work in progress.
+- Filament sync: Orca may show *"unknown or incompatible filaments mapped to generic preset"* for slots whose type has
+  no Elegoo preset (PA, PET and the rare types). The result is still correct, with the generic preset and the right colour.
 - Windows only (DPAPI, WinHTTP and Winsock through `ctypes`).
+
+## Troubleshooting
+
+- Command console shows each step with its result. *Another session* means ElegooSlicer or an old tab is still
+  connected; *offline in the cloud* means the printer is off or has no Wi-Fi.
+- For a detailed log set `DEBUG_FILE = True` (and `DEBUG_TRACE = True` for Orca's calls into the agent) near the top of
+  the plugin, reinstall and restart Orca. It writes `cc2_debug.log` in
+  `<Orca data dir>/plugin_data/elegoo_cc2_cloud/`; tokens and signed URLs are never logged.
 
 ## Repository layout
 
