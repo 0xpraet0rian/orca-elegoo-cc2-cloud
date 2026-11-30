@@ -589,6 +589,8 @@ SESSION = Session()
 
 PREFS_FILE = os.path.join(_DATA, "cc2_prefs.json")
 DEBUG_LOG = os.path.join(_DATA, "cc2_debug.log")
+DEBUG_FILE = False    # set True to write cc2_debug.log (everything the tab Log shows) and to trace Orca's calls into the agent
+DEBUG_TRACE = False
 _dbg_lock = threading.Lock()
 OPEN_OK = ("https://0xpraet0rian.github.io/", "https://github.com/0xpraet0rian")
 
@@ -730,6 +732,8 @@ class Hub:
         line = time.strftime("%H:%M:%S ") + str(msg)
         self.logs.append(line)
         self._post({"type": "log", "line": line})
+        if not DEBUG_FILE:
+            return
         try:
             with _dbg_lock:
                 if os.path.exists(DEBUG_LOG) and os.path.getsize(DEBUG_LOG) > 300000:
@@ -2177,6 +2181,8 @@ class CC2Agent(pa.PrinterAgentBase):
             return -1
 
     def _trace(self, what):
+        if not DEBUG_TRACE:
+            return
         HUB.trace_n = getattr(HUB, "trace_n", 0) + 1
         if HUB.trace_n <= 60:
             HUB.log("orca->agent: %s" % what)
