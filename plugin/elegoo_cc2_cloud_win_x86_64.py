@@ -589,6 +589,7 @@ SESSION = Session()
 
 PREFS_FILE = os.path.join(_DATA, "cc2_prefs.json")
 DEBUG_LOG = os.path.join(_DATA, "cc2_debug.log")
+CANVAS_FILE = os.path.join(_DATA, "cc2_canvas.json")   # last Canvas slots (types and colours only), so Orca can sync at start-up
 DEBUG_FILE = False    # set True to write cc2_debug.log (everything the tab Log shows) and to trace Orca's calls into the agent
 DEBUG_TRACE = False
 _dbg_lock = threading.Lock()
@@ -873,6 +874,7 @@ class Hub:
         try:
             r = self.request(1001, {}, timeout=15)
             self.attrs = r
+            self._refresh_canvas()
             self._post({"type": "info", "name": r.get("hostname") or self.dev_name,
                         "model": r.get("machine_model", ""), "ip": r.get("ip", ""), "sn": self.sn,
                         "fw": _dict(r.get("software_version")).get("ota_version", "")})
@@ -1429,6 +1431,12 @@ class Hub:
     def _set_canvas(self, info):
         if isinstance(info, dict) and info.get("canvas_list") is not None:
             self.canvas = info
+            try:
+                os.makedirs(os.path.dirname(CANVAS_FILE), exist_ok=True)
+                with open(CANVAS_FILE, "w", encoding="utf-8") as f:
+                    json.dump(info, f)
+            except Exception:
+                pass
             self._log_slots()
             if not self.canvas_logged:
                 self.canvas_logged = True
@@ -2117,6 +2125,14 @@ BRIDGE = None
 
 def _start_bridge():
     HUB.hosts.add("127.0.0.1:%d" % BRIDGE_PORT)
+    try:   # last known slots and serial: Orca can sync right after it starts, before the cloud link is up
+        if not HUB.sn:
+            HUB.sn = str(SESSION.get().get("sn", "") or "")
+        if HUB.canvas is None:
+            HUB.canvas = json.loads(_read_bytes(CANVAS_FILE).decode("utf-8"))
+            HUB._log_slots()
+    except Exception:
+        pass
     threading.Thread(target=_watchdog, daemon=True, name="cc2-watchdog").start()
     global BRIDGE
     try:
