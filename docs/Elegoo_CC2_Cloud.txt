@@ -1,14 +1,17 @@
 ================================================================================
-  ELEGOO CC2 CLOUD                                                    v1.0.2
+  ELEGOO CC2C CLOUD                                                    v1.0.4
   OrcaSlicer plugin for the Elegoo Centauri Carbon 2, over the Elegoo cloud
 ================================================================================
 
 Print from OrcaSlicer's own Print button, control the printer and watch its
 camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
-  Printer ........ Elegoo Centauri Carbon 2 (with or without Canvas)
+  Printer ........ Elegoo Centauri Carbon 2 Combo
+                   (the version without Canvas has not been tested)
   Orca ........... 2.5.x, Windows
   Needs .......... an Elegoo account, nothing to install (one Python file)
+  License ........ PolyForm Noncommercial 1.0.0 (free for personal and other
+                   non-commercial use, not for sale or commercial use)
   Status ......... experimental, built and tested against one printer
 
 
@@ -18,8 +21,17 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
   PRINT FROM ORCA
     Slice, press Print. The file goes to the Elegoo cloud, the printer
-    downloads it and the print starts by itself. Filament slots are matched
-    by filament type (PLA goes to a PLA slot).
+    downloads it and the print starts by itself. Each colour is matched to a
+    filament slot by filament type (PLA goes to a PLA slot).
+
+  FILAMENT SYNC (Canvas -> Orca)
+    Orca's own "Synchronize filament list" button, in the Filament section,
+    fills your filament list from the Canvas slots: how many filaments, their
+    colours and their types. Slots are linked to the matching Elegoo preset
+    (for example "PLA Matte" becomes Elegoo PLA Matte); types that Elegoo has
+    no preset for use Orca's generic ones. The last slots are remembered, so
+    it also works right after Orca starts. Fully tested and fully working on
+    the author's own machine.
 
   SEND G-CODE
     A button in the plugin tab: pick a .gcode or .gcode.3mf with the Windows
@@ -36,15 +48,17 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   GRAPHS AND CONSOLE
     Temperature graph next to the temperatures, fan graph next to the fans
     (5 min, 30 min or 2 h). A console lists every command sent to the printer
-    with its result and how long it took.
+    with its result and how long it took. It also shows the filament slots
+    offered to Orca's sync and when Orca's machine is linked.
 
   OWN SIGN-IN
     You sign in with Elegoo's own page. The session is stored encrypted
     (Windows DPAPI) and survives reinstalling the plugin.
 
   EXTRAS
-    Three themes (Simple dark, Simple white, 0xpraet0rian), a Guide pop-up,
-    automatic reconnection, automatic refresh of slots, files and history.
+    Three themes (Simple dark, Simple white, 0xpraet0rian), a Guide pop-up
+    next to the theme selector, automatic reconnection when the link drops,
+    automatic refresh of slots, files and history.
 
 
 --------------------------------------------------------------------------------
@@ -72,6 +86,13 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
      Press Test, it should succeed, then select that printer.
 
+  6. For the filament sync: Orca > Preferences > Filament sync mode, choose
+     "Filament & Color" (the full list). "Color only" just recolours the
+     filaments you already have.
+
+  After reinstalling or updating the plugin, close Orca completely and start
+  it again. The old copy stays in memory until then.
+
 
 --------------------------------------------------------------------------------
   PRINTING
@@ -97,6 +118,10 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   - Orca's built-in Elegoo Link only uploads the file for this printer and
     never starts it, so the plugin plays the printer on 127.0.0.1 and does the
     upload and the start itself.
+  - The filament sync may show "unknown or incompatible filaments mapped to
+    generic preset" for slots whose type has no Elegoo preset (PA, PET and
+    the rare types). The result is still right: the generic preset and the
+    colour from the Canvas.
   - LAN mode is not supported. Files of 500 MB or more are not supported.
   - Windows only.
 
@@ -106,16 +131,56 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
 
 --------------------------------------------------------------------------------
+  ABOUT THE SECURITY WARNING IN ORCA
+--------------------------------------------------------------------------------
+
+  Orca scans every plugin's code and lists what it can do. For this plugin
+  it shows one item as "High". This is what it means:
+
+  "Tries to read saved passwords, keys or sign-in tokens"  (High)
+    The plugin calls the Windows function CryptUnprotectData once, to decrypt
+    ITS OWN session file (plugin_data/elegoo_cc2_cloud/cc2_session.dat),
+    which it wrote itself, so that you stay signed in after a restart.
+    The scanner only sees the name of the function. It cannot tell whether
+    the file is the plugin's own or another program's.
+    The plugin does not read ElegooSlicer, browsers or any other application.
+    (An older version had a button for importing the ElegooSlicer session;
+    it was removed to make sure of this.)
+    The token it keeps only lets the holder use your Elegoo account's cloud
+    API, for example to control the printer. It is never logged and never
+    sent anywhere except Elegoo and Agora.
+
+  Smaller items ("Low"), all expected:
+    - "Its window loads content from the internet": the two Agora scripts
+      (messaging and camera) come from cdn.jsdelivr.net when the tab opens.
+    - "Runs compiled code that can't be reviewed": Windows system libraries
+      (WinHTTP, Winsock, DPAPI, the file dialog) are called through ctypes.
+      No binary is shipped with the plugin.
+    - "Searches your local network for devices": the plugin only listens on
+      127.0.0.1 (this PC), for Orca's Print button and for the sign-in page.
+    - "Reads environment variables": one variable, used by the tests.
+
+  An earlier version also showed "Changes startup items or administrator
+  rights". That was a false alarm caused by a setting whose name contained
+  the word "autostart". It only controls starting the print after an upload.
+  The setting was renamed and the warning no longer appears.
+
+  The full source is public: github.com/0xpraet0rian/orca-elegoo-cc2-cloud
+
+
+--------------------------------------------------------------------------------
   PRIVACY
 --------------------------------------------------------------------------------
 
   - Your password passes through the plugin on its way to Elegoo's sign-in
     page. It is never stored or logged. Only the session Elegoo returns is
     kept, encrypted with Windows DPAPI.
-  - The plugin listens on 127.0.0.1:47890 only. Requests with another Host
-    header are refused.
+  - The plugin listens on 127.0.0.1 only (port 47890 for Orca's Print button).
+    Requests with another Host header are refused.
   - Traffic goes to the Elegoo cloud and Agora (the cloud's messaging and
     video service). The Agora scripts load from cdn.jsdelivr.net.
+  - The last Canvas slots (filament types, colours and names, nothing else)
+    are saved next to the session so the filament sync works at start-up.
 
 
 --------------------------------------------------------------------------------
@@ -125,9 +190,6 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   Plugin by 0xpraet0rian  https://0xpraet0rian.github.io/
   Protocol worked out from the public elegoo-link sources (Apache-2.0), the
   OrcaSlicer plugin documentation and traffic from the author's own printer.
-
-  License: PolyForm Noncommercial 1.0.0. Free for personal and other
-  non-commercial use; selling or commercial use is not allowed.
 
   Personal project, not affiliated with or endorsed by Elegoo or the
   OrcaSlicer project. Use at your own risk: it can start prints, move axes
