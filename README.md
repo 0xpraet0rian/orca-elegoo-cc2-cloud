@@ -27,7 +27,7 @@
 |---|---|
 | **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by filament type; switch off with *Start after Orca upload*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
-| **Filament sync** | The Canvas slots (type and colour) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section copies them into your filament list |
+| **Filament sync** | The Canvas slots (type and colour) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them (set *Preferences > Filament sync mode* to *Filament & Color*; *Color only* just recolours the filaments you already have). Orca may show a note that the slots were mapped to generic presets, because the printer reports slots as generic PLA |
 | **Send G-code** | A button in the tab: pick a `.gcode` or `.gcode.3mf` with the Windows file dialog and upload it to the printer, then start it from *Printer files* |
 | **Control tab** | Print (pause, resume, stop, speed), temperatures, motion with homing, fans, light, Canvas filament load and unload, files, print history |
 | **Camera** | Live view from the printer. It starts by itself when the printer connects (switch off with *Auto-start*), and the picture can be resized or shown full screen |
