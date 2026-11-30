@@ -706,6 +706,7 @@ class Hub:
         self.samples = collections.deque(maxlen=1800)     # [t_ms, nozzle, nozzle_t, bed, bed_t, chamber, model%, aux%, case%]
         self.cmdlog = collections.deque(maxlen=400)       # commands sent to the printer (console)
         self.cmd_id = 0
+        self.selected = ""                                # dev_id Orca selected (physical printer host)
         self.canvas = None                                # last 2005 canvas_info (for the filament sync)
         self.canvas_logged = False
         self.s_cursor = 0
@@ -1578,10 +1579,12 @@ class Hub:
         if ams:
             msg["print"]["ams"] = ams
         if fn:
-            try:
-                fn(self.sn, json.dumps(msg))
-            except Exception as e:
-                self.logs.append("local_message cb failed: %r" % e)
+            payload = json.dumps(msg)
+            for did in self._dev_ids():
+                try:
+                    fn(did, payload)
+                except Exception as e:
+                    self.logs.append("local_message cb failed: %r" % e)
 
         def pc(k):
             return int(round(_num(_dict(fans.get(k)).get("speed")) * 100 / 255.0))
@@ -1595,13 +1598,37 @@ class Hub:
                     "model_fan": pc("fan"), "aux_fan": pc("aux_fan"), "case_fan": pc("box_fan"),
                     "light": _num(_dict(s.get("led")).get("status")) == 1})
 
+    def _dev_ids(self):
+        ids = [self.sn]
+        if self.selected and self.selected != self.sn:
+            ids.append(self.selected)
+        return ids
+
+    def _announce(self, dev_id, ip="cloud"):
+        fn = self.cb.get("ssdp")
+        if fn:
+            fn(json.dumps({"dev_id": dev_id, "dev_name": self.dev_name, "dev_ip": ip, "dev_type": "Centauri Carbon 2",
+                           "dev_signal": "0", "connect_type": "lan", "bind_state": "free"}))
+
+    def _alias_selected(self, dev_id):
+        """Orca selected a machine id that is not our serial: make it a live machine too."""
+        try:
+            self._announce(dev_id, "127.0.0.1")
+            self.log("Orca selected machine %s; mirroring status to it" % dev_id)
+            self._emit_status()
+            if self.rtm_online:
+                self._fire_local_connect(0, "")
+        except Exception as e:
+            self.log("alias selected: %s" % e)
+
     def _fire_local_connect(self, status, msg=""):
         fn = self.cb.get("local_connect")
         if fn:
-            try:
-                fn(status, self.sn, msg)
-            except Exception as e:
-                self.logs.append("local_connect cb failed: %r" % e)
+            for did in self._dev_ids():
+                try:
+                    fn(status, did, msg)
+                except Exception as e:
+                    self.logs.append("local_connect cb failed: %r" % e)
 
     # ---- polling (one thread, own stop event)
     def start_poll(self):
@@ -2088,9 +2115,13 @@ class CC2Agent(pa.PrinterAgentBase):
             return -1
 
     def get_user_selected_machine(self):
-        return HUB.sn
+        return HUB.selected or HUB.sn
 
     def set_user_selected_machine(self, dev_id):
+        d = str(dev_id or "")
+        HUB.selected = d
+        if d and d != HUB.sn:
+            threading.Thread(target=HUB._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         return 0
 
     # ---- connect
