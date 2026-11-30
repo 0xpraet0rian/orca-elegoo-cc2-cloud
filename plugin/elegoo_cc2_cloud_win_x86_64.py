@@ -1449,7 +1449,7 @@ class Hub:
                 ftype = str(t.get("filament_type") or "").upper()
                 loaded = bool(ftype or t.get("filament_name"))
                 base = ftype.split("-")[0].split(" ")[0]
-                idx = str(t.get("filament_code") or "") or self.GENERIC_FILA.get(ftype) or self.GENERIC_FILA.get(base, "")
+                idx = self.GENERIC_FILA.get(ftype) or self.GENERIC_FILA.get(base, "")
                 col = "".join(ch for ch in str(t.get("filament_color") or "") if ch in "0123456789abcdefABCDEF").upper()
                 col = (col + "FF") if len(col) == 6 else (col if len(col) == 8 else "FFFFFFFF")
                 trays.append({"id": str(tid), "tag_uid": "0", "tray_info_idx": idx if loaded else "", "tray_type": ftype,
@@ -1592,6 +1592,7 @@ class Hub:
             "subtask_name": str(ps.get("filename", "") or ""),
             "gcode_file": str(ps.get("filename", "") or ""),
             "print_type": "local", "wifi_signal": "-50dBm", "hw_ver": "", "sw_ver": str(sw),
+            "printer_type": PRINTER_MODEL_ID, "nozzle_diameter": "0.4",
         }}
         ams = self._ams_block()
         if ams:
@@ -1660,7 +1661,7 @@ class Hub:
         return ids
 
     def _announce(self, dev_id, ip="cloud"):
-        self._deliver("ssdp", json.dumps({"dev_id": dev_id, "dev_name": self.dev_name, "dev_ip": ip, "dev_type": "Centauri Carbon 2",
+        self._deliver("ssdp", json.dumps({"dev_id": dev_id, "dev_name": self.dev_name, "dev_ip": ip, "dev_type": PRINTER_MODEL_ID,
                                           "dev_signal": "0", "connect_type": "lan", "bind_state": "free"}))
 
     def _alias_selected(self, dev_id):
@@ -1864,6 +1865,7 @@ def _plate_gcode(p, data=None):
 # (1 MiB parts with Content-Range, X-File-Name, X-File-MD5, X-Token). This loopback server answers those two calls
 # and forwards the finished file to the Elegoo cloud, so Orca's normal Print button works with the cloud printer.
 BRIDGE_PORT = 47890
+PRINTER_MODEL_ID = "Elegoo-CC2"   # model_id of "Elegoo Centauri Carbon 2" in Orca's Elegoo profiles; Orca matches the machine to the printer preset with it
 
 
 class LanBridge(LoginProxy):
@@ -2148,7 +2150,7 @@ class CC2Agent(pa.PrinterAgentBase):
                 fn = HUB.cb.get("ssdp")
                 if fn:
                     fn(json.dumps({"dev_id": HUB.sn, "dev_name": HUB.dev_name, "dev_ip": "cloud",
-                                   "dev_type": "Centauri Carbon 2", "dev_signal": "0",
+                                   "dev_type": PRINTER_MODEL_ID, "dev_signal": "0",
                                    "connect_type": "lan", "bind_state": "free"}))
             except Exception as e:
                 HUB.log("discovery: %s" % e)
@@ -2160,7 +2162,7 @@ class CC2Agent(pa.PrinterAgentBase):
         try:
             detect.result_msg, detect.command = "ok", "bind_detect"
             detect.dev_id, detect.dev_name = HUB.sn, HUB.dev_name
-            detect.model_id, detect.version = "", ""
+            detect.model_id, detect.version = PRINTER_MODEL_ID, ""
             detect.bind_state, detect.connect_type = "free", "lan"
             return 0
         except Exception:
