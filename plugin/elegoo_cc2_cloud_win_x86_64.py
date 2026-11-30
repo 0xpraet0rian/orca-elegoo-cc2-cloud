@@ -588,6 +588,8 @@ class Session:
 SESSION = Session()
 
 PREFS_FILE = os.path.join(_DATA, "cc2_prefs.json")
+DEBUG_LOG = os.path.join(_DATA, "cc2_debug.log")
+_dbg_lock = threading.Lock()
 OPEN_OK = ("https://0xpraet0rian.github.io/", "https://github.com/0xpraet0rian")
 
 
@@ -727,6 +729,18 @@ class Hub:
         line = time.strftime("%H:%M:%S ") + str(msg)
         self.logs.append(line)
         self._post({"type": "log", "line": line})
+        try:
+            with _dbg_lock:
+                if os.path.exists(DEBUG_LOG) and os.path.getsize(DEBUG_LOG) > 300000:
+                    with open(DEBUG_LOG, "r", encoding="utf-8", errors="replace") as f:
+                        keep = f.read()[-100000:]
+                    with open(DEBUG_LOG, "w", encoding="utf-8") as f:
+                        f.write(keep)
+                os.makedirs(os.path.dirname(DEBUG_LOG), exist_ok=True)
+                with open(DEBUG_LOG, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        except Exception:
+            pass
 
     # ---- ui bridge: only the UI thread talks to the webview; other threads use an outbox
     # that the page drains by polling ({"type":"pull"} every few hundred ms).
@@ -2118,6 +2132,7 @@ class CC2Agent(pa.PrinterAgentBase):
 
     # ---- discovery / selection
     def start_discovery(self, start, sending):
+        self._trace("start_discovery(%r)" % (start,))
         if not start:
             return True
 
@@ -2135,6 +2150,7 @@ class CC2Agent(pa.PrinterAgentBase):
         return True
 
     def bind_detect(self, dev_ip, sec_link, detect):
+        self._trace("bind_detect(%r)" % (dev_ip,))
         try:
             detect.result_msg, detect.command = "ok", "bind_detect"
             detect.dev_id, detect.dev_name = HUB.sn, HUB.dev_name
@@ -2144,11 +2160,18 @@ class CC2Agent(pa.PrinterAgentBase):
         except Exception:
             return -1
 
+    def _trace(self, what):
+        HUB.trace_n = getattr(HUB, "trace_n", 0) + 1
+        if HUB.trace_n <= 60:
+            HUB.log("orca->agent: %s" % what)
+
     def get_user_selected_machine(self):
+        self._trace("get_user_selected_machine -> %r" % (HUB.selected or HUB.sn))
         return HUB.selected or HUB.sn
 
     def set_user_selected_machine(self, dev_id):
         d = str(dev_id or "")
+        self._trace("set_user_selected_machine(%r)" % d)
         HUB.selected = d
         HUB.ver_n = 0
         if d and d != HUB.sn:
@@ -2157,6 +2180,7 @@ class CC2Agent(pa.PrinterAgentBase):
 
     # ---- connect
     def connect_printer(self, params):
+        self._trace("connect_printer(%s)" % ", ".join("%s=%r" % (k, getattr(params, k, None)) for k in ("dev_id", "dev_ip", "dev_name") if hasattr(params, k)))
         def run():
             try:
                 if not SESSION.logged_in():
