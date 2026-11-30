@@ -706,6 +706,7 @@ class Hub:
         self.samples = collections.deque(maxlen=1800)     # [t_ms, nozzle, nozzle_t, bed, bed_t, chamber, model%, aux%, case%]
         self.cmdlog = collections.deque(maxlen=400)       # commands sent to the printer (console)
         self.cmd_id = 0
+        self.ver_n = 0
         self.selected = ""                                # dev_id Orca selected (physical printer host)
         self.canvas = None                                # last 2005 canvas_info (for the filament sync)
         self.canvas_logged = False
@@ -1579,6 +1580,9 @@ class Hub:
         if ams:
             msg["print"]["ams"] = ams
         if fn:
+            if self.ver_n % 12 == 0:
+                self._send_version()
+            self.ver_n += 1
             payload = json.dumps(msg)
             for did in self._dev_ids():
                 try:
@@ -1597,6 +1601,23 @@ class Hub:
                     "homed": str(th.get("homed_axes", "") or ""), "speed": int(_num(gm.get("speed_mode"), 1)),
                     "model_fan": pc("fan"), "aux_fan": pc("aux_fan"), "case_fan": pc("box_fan"),
                     "light": _num(_dict(s.get("led")).get("status")) == 1})
+
+    def _version_msg(self):
+        sw = str(_dict(self.attrs.get("software_version")).get("ota_version", "") or "") or "1.0.0"
+        return {"info": {"command": "get_version", "sequence_id": "0", "result": "success", "reason": "",
+                         "module": [{"name": "ota", "project_name": "", "sw_ver": sw, "hw_ver": "CC2", "sn": self.sn or "",
+                                     "loader_ver": "", "product_name": "Centauri Carbon 2"}]}}
+
+    def _send_version(self):
+        fn = self.cb.get("local_message")
+        if not fn:
+            return
+        payload = json.dumps(self._version_msg())
+        for did in self._dev_ids():
+            try:
+                fn(did, payload)
+            except Exception as e:
+                self.logs.append("version cb failed: %r" % e)
 
     def _dev_ids(self):
         ids = [self.sn]
@@ -2120,6 +2141,7 @@ class CC2Agent(pa.PrinterAgentBase):
     def set_user_selected_machine(self, dev_id):
         d = str(dev_id or "")
         HUB.selected = d
+        HUB.ver_n = 0
         if d and d != HUB.sn:
             threading.Thread(target=HUB._alias_selected, args=(d,), daemon=True, name="cc2-alias").start()
         return 0
@@ -2156,6 +2178,8 @@ class CC2Agent(pa.PrinterAgentBase):
         try:
             doc = json.loads(json_str) or {}
             if "pushing" in doc or "info" in doc or "system" in doc:
+                if "info" in doc:
+                    HUB._send_version()
                 return 0   # Bambu-style state polling; the plugin gets status over RTM on its own
             p = doc.get("print", {})
             cmd, param = p.get("command"), str(p.get("param", ""))
