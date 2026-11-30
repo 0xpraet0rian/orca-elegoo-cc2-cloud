@@ -16,7 +16,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square">
   <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-none-4cc38a?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-b45309?style=flat-square">
-  <img alt="Status" src="https://img.shields.io/badge/status-v1.0.2%20experimental-f59e0b?style=flat-square">
+  <img alt="Status" src="https://img.shields.io/badge/status-v1.0.4%20experimental-f59e0b?style=flat-square">
 </p>
 
 ---

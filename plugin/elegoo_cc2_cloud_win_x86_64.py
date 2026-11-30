@@ -3,10 +3,10 @@
 # dependencies = []
 #
 # [tool.orcaslicer.plugin]
-# name = "Elegoo CC2 Cloud"
+# name = "Elegoo CC2C Cloud"
 # description = "Send gcode to and control an Elegoo Centauri Carbon 2 from OrcaSlicer through the Elegoo cloud: upload, start/pause/stop, live status. Reuses your ElegooSlicer login (close ElegooSlicer while connected)."
 # author = "0xpraet0rian"
-# version = "1.0.2"
+# version = "1.0.4"
 # ///
 """
 Elegoo Centauri Carbon 2 - cloud printer agent for OrcaSlicer 2.5.x
@@ -2163,7 +2163,7 @@ class CC2Agent(pa.PrinterAgentBase):
 
     def get_agent_info(self):
         i = pa.AgentInfo()
-        i.id, i.name, i.version = AGENT_ID, "Elegoo CC2 (cloud)", "1.0.2"
+        i.id, i.name, i.version = AGENT_ID, "Elegoo CC2 (cloud)", "1.0.4"
         i.description = "Elegoo Centauri Carbon 2 via the Elegoo cloud"
         return i
 
