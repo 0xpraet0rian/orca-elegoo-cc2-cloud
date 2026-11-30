@@ -18,8 +18,8 @@ Architecture
   * Python  : agent (discovery, connect, status mapping, upload, print), HTTP to matrix.elegoo.com
   * JS page : the "Elegoo CC2" tab loads Agora Web RTM and is only a transport
               (commands are published over RTM; the cloud has no other command path)
-  * Auth    : Elegoo browser sign-in and an encrypted local session (Windows DPAPI); an opt-in button can
-              import the ElegooSlicer session instead (token only).
+  * Auth    : Elegoo browser sign-in and an encrypted local session (Windows DPAPI). The plugin never reads
+              another application's saved credentials.
 
 Limits of v0.1
   * Open the "Elegoo CC2" tab once per Orca session so the RTM page exists.
@@ -49,7 +49,6 @@ pa = orca.printer_agent
 BASE = "https://matrix.elegoo.com"
 AGENT_ID = "elegoo_cc2_cloud"
 AGORA_APP_ID = "d035320941e34cd5bc4ec106eff05580"  # public id from elegoo-link rtm_service.cpp
-USER_INFO = os.path.expandvars(r"%APPDATA%\ElegooSlicer\user\user_info")
 _HERE = os.path.dirname(os.path.abspath(__file__))
 # Orca deletes the whole plugin folder on reinstall, so keep the session and preferences next to it, in the
 # application data dir (<data_dir>/plugin_data/...). CC2_DATA_DIR overrides this for tests.
@@ -85,10 +84,6 @@ def _protect(data: bytes) -> bytes:
     out = ctypes.string_at(o.p, o.n)
     ctypes.windll.kernel32.LocalFree(o.p)
     return out
-
-
-def _elegoo_user() -> dict:
-    return json.loads(_dpapi(_read_bytes(USER_INFO)).decode("utf-8"))
 
 
 _wh = ctypes.WinDLL("winhttp", use_last_error=True)
@@ -969,9 +964,6 @@ class Hub:
         if m == "acct_login":
             self.start_browser_login()
             return {"started": True}
-        if m == "acct_import":
-            self.import_from_elegooslicer()
-            return self.account_state()
         if m == "acct_logout":
             self.sign_out()
             return self.account_state()
@@ -1189,19 +1181,6 @@ class Hub:
             self._auto_connect()
         except Exception as e:
             self.log("store login: %s" % e)
-
-    def import_from_elegooslicer(self):
-        u = _elegoo_user()
-        if not u.get("token"):
-            raise RuntimeError("ElegooSlicer has no active login")
-        keep = SESSION.get()
-        # token only: the refresh token stays with ElegooSlicer so its session is never rotated from here
-        SESSION.save({"token": u["token"], "refreshToken": "", "exp": _ms(u.get("accessTokenExpireTime")),
-                      "userId": str(u.get("userId", "")), "email": u.get("email", ""),
-                      "nickname": u.get("nickname", ""), "deviceId": keep.get("deviceId", ""),
-                      "source": "imported", "sn": keep.get("sn", "")})
-        self.fetch_creds()
-        self._push_account()
 
     def sign_out(self):
         self._stop_login_proxy()
@@ -2626,8 +2605,7 @@ PAGE_HTML = r"""<!doctype html><meta charset="utf-8">
   <h3>Account <span class="mut" id="aSub"></span></h3>
   <div id="aOut" style="display:none">
     <div class="row">You are not signed in to the Elegoo cloud.</div>
-    <div class="row"><button class="pri" id="bSign">Sign in with Elegoo</button>
-      <button id="bImport" title="Reuse the session of the ElegooSlicer installed on this PC (token only, read once)">Use ElegooSlicer session</button></div>
+    <div class="row"><button class="pri" id="bSign">Sign in with Elegoo</button></div>
     <div class="mut">Sign-in opens Elegoo's own page in your browser, served through a local connection on this PC. The plugin passes your password to Elegoo in memory only: it is never stored or logged. Only the session Elegoo returns is kept (encrypted).</div>
   </div>
   <div id="aIn" style="display:none">
@@ -2894,14 +2872,13 @@ function renderAccount(a){
   if(!a.rtm) FIRST=true;
   ACC=a; $('aOut').style.display=a.logged?'none':'block'; $('aIn').style.display=a.logged?'block':'none';
   if(!a.logged){ return; }
-  $('aMail').textContent=a.email||a.nickname||'(account)'; $('aSrc').textContent=a.source==='imported'?'(session imported from ElegooSlicer)':'';
+  $('aMail').textContent=a.email||a.nickname||'(account)'; $('aSrc').textContent='';
   const sel=$('aDev'); sel.innerHTML=(a.devices||[]).map(d=>'<option value="'+esc(d.sn)+'"'+(d.sn===a.sn?' selected':'')+'>'+esc(d.name)+' ('+esc(d.sn)+')</option>').join('');
   const on=a.rtm; $('aLink').textContent='cloud link: '+(on?'online':'offline'); $('aLink').className='chip '+(on?'ok':'');
   $('aAuto').checked=a.auto!==false; if(!on){ $('ctl').classList.add('off'); $('ctlHint').style.display='block'; }
 }
 async function loadAccount(){ try{ renderAccount(await call('acct_status')); }catch(e){ note('Account: '+e.message,'bad'); } }
 $('bSign').onclick=()=>run('Sign-in page opened in your browser','acct_login').catch(()=>{});
-$('bImport').onclick=()=>run('Session imported','acct_import').then(renderAccount).catch(()=>{});
 $('bOut').onclick=()=>run('Signed out','acct_logout').then(renderAccount).catch(()=>{});
 $('aDev').onchange=e=>run('Printer selected','acct_select',{sn:e.target.value}).then(renderAccount).catch(()=>{});
 $('bConn').onclick=()=>run(null,'acct_connect',{},90000).then(renderAccount).catch(()=>{});

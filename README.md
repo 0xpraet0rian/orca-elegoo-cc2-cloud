@@ -116,16 +116,17 @@ Notes:
   and accepts the two requests Orca's Elegoo Link host makes; nothing else is served.
 - **What leaves the PC**: requests to the Elegoo cloud (`account.elegoo.com`, `matrix.elegoo.com`, its storage and
   Agora) and the two Agora SDKs loaded from `cdn.jsdelivr.net` when the tab opens.
-- A separate *Use ElegooSlicer session* button can import the token of an installed ElegooSlicer instead (token
-  only, read once).
+- The plugin never reads another application's saved credentials: it only has its own sign-in (an earlier version had an
+  *import the ElegooSlicer session* button; it was removed).
 
 ### What Orca's plugin security scan reports
 
 Orca analyses a plugin's code and lists capabilities. For this plugin, in plain terms:
 
 - **Reads saved sign-in tokens (High):** the plugin decrypts its *own* Elegoo session file with Windows DPAPI
-  (`CryptUnprotectData`). It also has an opt-in *Use ElegooSlicer session* button that reads the token ElegooSlicer saved;
-  it does nothing unless you press it. Nothing is read from browsers or other apps.
+  (`CryptUnprotectData`, one call in the plugin). The scanner matches the API name and cannot tell your own file from
+  another app's; the only file the plugin ever decrypts is `plugin_data/elegoo_cc2_cloud/cc2_session.dat`, which it wrote.
+  Nothing is read from ElegooSlicer, browsers or other apps.
 - **Loads content from the internet:** the two Agora SDKs come from `cdn.jsdelivr.net` when the tab opens.
 - **Compiled code:** WinHTTP, Winsock, DPAPI and the file dialog are called through `ctypes` (Windows system libraries).
 - **Local network:** the loopback bridge on `127.0.0.1:47890` only, and the sign-in pass-through on a random loopback port.
