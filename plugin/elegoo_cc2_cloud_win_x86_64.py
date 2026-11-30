@@ -1421,6 +1421,8 @@ class Hub:
                    "PAHT": "EPAHTB00", "TPU": "ETPUB00"}
     GENERIC_FILA = {"PLA": "GPLAB00", "PETG": "GPETGB00", "ABS": "GABSB00", "ASA": "GASAB00", "PC": "GPCB00",
                     "PA": "GPAB00", "PET": "GPETB00", "TPU": "GFU99", "PVA": "GFS99"}
+    # types in ElegooSlicer's filament table (code 0x0000-0x0E01) without a generic Orca/Elegoo preset: nearest family
+    FAMILY = {"CPE": "PETG", "BVOH": "PVA", "EVA": "TPU", "HIPS": "ABS", "PP": "PA", "PPA": "PA", "PPS": "PA"}
     BAMBU_FILA = {"PLA": "GFL99", "PETG": "GFG99", "ABS": "GFB99", "ASA": "GFB98", "TPU": "GFU99",
                   "PA": "GFN99", "PC": "GFC99", "PVA": "GFS99"}
 
@@ -1446,7 +1448,8 @@ class Hub:
             for t in u["tray"]:
                 if not t["tray_type"]:
                     continue
-                parts.append("%s%d %s #%s" % ("ABCD"[int(u["id"])], int(t["id"]) + 1, t["tray_type"], t["tray_color"][:6]))
+                nm = t["tray_sub_brands"] if t["tray_sub_brands"] and t["tray_sub_brands"].upper() != t["tray_type"] else t["tray_type"]
+                parts.append("%s%d %s #%s" % ("ABCD"[int(u["id"])], int(t["id"]) + 1, nm, t["tray_color"][:6]))
                 if t["tray_info_idx"] and t["tray_info_idx"] not in ids:
                     ids.append(t["tray_info_idx"])
         sig = "|".join(parts) + "/" + ",".join(ids)
@@ -1482,11 +1485,13 @@ class Hub:
                 base = ftype.split("-")[0].split(" ")[0]
                 brand = str(t.get("brand") or "").lower()
                 table = self.ELEGOO_FILA if "elegoo" in brand and (ftype in self.ELEGOO_FILA or base in self.ELEGOO_FILA) else self.GENERIC_FILA
-                idx = table.get(ftype) or table.get(base) or self.BAMBU_FILA.get(ftype) or self.BAMBU_FILA.get(base, "")
+                fam = self.FAMILY.get(base, base)
+                idx = (table.get(ftype) or table.get(base) or table.get(fam) or self.GENERIC_FILA.get(fam)
+                       or self.BAMBU_FILA.get(ftype) or self.BAMBU_FILA.get(fam) or ("GFL99" if loaded else ""))
                 col = "".join(ch for ch in str(t.get("filament_color") or "") if ch in "0123456789abcdefABCDEF").upper()
                 col = (col + "FF") if len(col) == 6 else (col if len(col) == 8 else "FFFFFFFF")
                 trays.append({"id": str(tid), "tag_uid": "0", "tray_info_idx": idx if loaded else "", "tray_type": ftype,
-                              "tray_color": col, "tray_sub_brands": str(t.get("brand") or t.get("filament_name") or ""),
+                              "tray_color": col, "tray_sub_brands": str(t.get("filament_name") or ""),
                               "remain": -1, "tray_weight": "0", "tray_diameter": "1.75", "tray_temp": "0",
                               "tray_time": "0", "bed_temp_type": "0", "bed_temp": "0",
                               "nozzle_temp_max": "0", "nozzle_temp_min": "0", "xcam_info": "", "tray_uuid": "0"})
