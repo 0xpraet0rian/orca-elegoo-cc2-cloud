@@ -13,7 +13,7 @@
   <img alt="OrcaSlicer" src="https://img.shields.io/badge/OrcaSlicer-2.5.x-4f8cff?style=flat-square">
   <img alt="Printer" src="https://img.shields.io/badge/printer-Centauri%20Carbon%202-313134?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/python-3.12%2B-3776ab?style=flat-square">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078d4?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078d4?style=flat-square">
   <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-none-4cc38a?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-b45309?style=flat-square">
   <img alt="Status" src="https://img.shields.io/badge/status-v1.0.4%20experimental-f59e0b?style=flat-square">
@@ -26,7 +26,7 @@
 | | |
 |---|---|
 | **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by filament type; switch off with *Start after Orca upload*) |
-| **Windows and Linux** | One Python source for Windows x86_64 and Linux x86_64, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe and has not been run on a real Linux machine by the maintainer yet (see *Status*) |
+| **Windows, Linux and macOS** | One Python source for Windows x86_64 and Linux x86_64, plus an experimental macOS build, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe. Neither Linux nor macOS has been run on a real machine by the maintainer yet (see *Status*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
 | **Filament sync** | The Canvas slots (type, colour and Elegoo's filament name) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them. Set *Preferences > Filament sync mode* to *Filament & Color* for the full list; *Color only* just recolours the filaments you already have. Slots are linked to the matching Elegoo preset (for example *PLA Matte* to *Elegoo PLA Matte*); types without an Elegoo preset use Orca's generic ones |
 | **Send G-code** | A button in the tab: pick a `.gcode` or `.gcode.3mf` with the native file dialog and upload it to the printer, then start it from *Printer files* |
@@ -40,9 +40,9 @@
 | **Command console** | Every command sent to the printer, from the tab or from Orca (motion, temperatures, fans, light, speed, filament, uploads, prints), with the result and how long it took; it also lists the filament slots offered to Orca's sync and when Orca's machine gets linked |
 | **Paging** | Files and print history have page buttons and a page size |
 | **Stays connected** | A watchdog reconnects the cloud link when it drops while the tab is open, and Orca's disconnect calls no longer tear it down |
-| **Own sign-in** | Signs in with Elegoo's own page in your browser; the session is kept with DPAPI (Windows), in the desktop keyring or a file only you can read (Linux) and survives plugin reinstalls |
+| **Own sign-in** | Signs in with Elegoo's own page in your browser; the session is kept with DPAPI (Windows), in the Keychain (macOS), in the desktop keyring (Linux) or, if there is none, in a file only you can read, and survives plugin reinstalls |
 | **Themes** | *Simple dark* (default), *Simple white* and *0xpraet0rian* (navy and orange); the choice is saved |
-| **No dependencies** | One Python file and the standard library; native calls go through `ctypes` on Windows and through the desktop tools `xdg-open`, `zenity` / `kdialog` and `secret-tool` on Linux |
+| **No dependencies** | One Python file and the standard library; native calls go through `ctypes` on Windows and through the desktop tools `xdg-open`, `zenity` / `kdialog` and `secret-tool` on Linux and `security`, `osascript` and `open` on macOS |
 
 ## Status
 
@@ -67,6 +67,7 @@ A personal-use build, developed and tested by its author against one printer (Ce
 | Temperature / fan graphs, command console | works |
 | Orca's *Synchronize filament list* from the Canvas slots | works; may show a note about generic presets (see below) |
 | Linux x86_64 (community pull request) | Python 3 checks of the Linux code paths and review; **not run on a real Linux machine with Orca yet** |
+| macOS, Apple Silicon and Intel (experimental) | Python 3 checks with the Keychain, file dialog and browser tools simulated; **never run on a Mac, and the file name Orca expects locally is not confirmed** |
 | Files of 500 MB or more | not implemented |
 | LAN mode | not supported |
 | Orca's *Print plate* path (filament dialog) for a non-Bambu printer | not possible in stock Orca; see *How it works* |
@@ -78,8 +79,10 @@ Other Elegoo models and other Orca versions are untested.
 1. In Orca: **Preferences → Developer → Experimental Features**, enable
    *Use printer agents instead of print hosts*.
 2. **Plugins → Install local plugin**, choose
-   [Windows x86_64](plugin/elegoo_cc2_cloud_win_x86_64.py) or
-   [Linux x86_64](plugin/elegoo_cc2_cloud_linux_x86_64.py), then accept the permission dialog.
+   [Windows x86_64](plugin/windows/elegoo_cc2_cloud_win_x86_64.py),
+   [Linux x86_64](plugin/linux/elegoo_cc2_cloud_linux_x86_64.py) or macOS
+   ([Apple Silicon](plugin/macos/elegoo_cc2_cloud_macosx_arm64.py),
+   [Intel](plugin/macos/elegoo_cc2_cloud_macosx_x86_64.py)), then accept the permission dialog.
 3. In the CC2 printer preset set **Printer Agent** to *Elegoo CC2 (cloud)*.
 4. Open the **Elegoo CC2** tab and press **Sign in with Elegoo**. The sign-in page opens in your browser.
    After signing in, the tab connects by itself (*Connect automatically*). Keep the tab open while you print.
@@ -92,14 +95,26 @@ Notes:
 - **Close ElegooSlicer** while connected: the Elegoo account allows one cloud session at a time.
 - Reinstalling a plugin makes Orca delete its folder. The session and settings are kept outside it, so you do not
   have to sign in again after an update.
-- Orca and Orca Cloud expect the file name to end with the platform: `..._win_x86_64.py` on Windows and
-  `..._linux_x86_64.py` on Linux. The two files in `plugin/` have identical content. Orca Cloud also knows `win_arm64`,
-  `linux_arm64`, `macosx_arm64`, `macosx_x86_64`, `macosx_universal` and `any`, but only Windows x86_64 and Linux
-  x86_64 are provided here; macOS and ARM are not supported or tested.
+- Orca and Orca Cloud expect the file name to end with the platform: `..._win_x86_64.py` on Windows,
+  `..._linux_x86_64.py` on Linux and `..._macosx_arm64.py` / `..._macosx_x86_64.py` on macOS. All the files in
+  `plugin/` have identical content. Orca Cloud also knows `win_arm64`, `linux_arm64`, `macosx_universal`, `macosx`, `win`, `linux` and `any`;
+  those are not provided here, and ARM on Windows and Linux is not supported or tested. (Orca Cloud rejects
+  `macos_*`, `darwin_*` and `linux_aarch64`.)
 - **After reinstalling, close Orca completely and start it again.** The old plugin instance stays in memory and keeps
   the bridge port.
 - The last Canvas slots are cached, so the filament sync works right after Orca starts; they are refreshed as soon as
   the cloud link is up.
+
+### macOS (experimental, untested)
+
+Written from the Linux version without a Mac to try it on. It uses only tools that ship with macOS: the Keychain
+(`/usr/bin/security`) for the session, the system file panel (`/usr/bin/osascript`) for *Send G-code...* and
+`/usr/bin/open` for the browser sign-in. The session goes into the Keychain through `security` (split into small items,
+because `security -i` only takes short command lines). Because `security` creates the item, macOS normally shows no
+access prompt; if your login keychain is locked it can show an unlock dialog, which the plugin gives up on after 15
+seconds. If the Keychain does not accept the session, the plugin says so in the tab's Log and keeps it in a file only you
+can read, which is not encrypted. Data lives in `~/Library/Application Support/OrcaSlicer/plugin_data/elegoo_cc2_cloud/`.
+Please report what happens.
 
 ### Linux x86_64 (Wayland and X11)
 
@@ -142,15 +157,16 @@ Close the other listener and reload the plugin to retry. [OrcaSlicer plugin inst
 
 - **Sign-in**: the page is served to your browser through a loopback server on `127.0.0.1` started by the plugin, so
   your password passes through the plugin's memory on its way to Elegoo. It is never stored or logged. Only the
-  session Elegoo returns is kept. Windows encrypts it with DPAPI. Linux stores it in the desktop keyring (Secret Service)
-  when one is available when the session is saved; otherwise it is kept in a JSON file that only your user can read
+  session Elegoo returns is kept. Windows encrypts it with DPAPI. macOS stores it in the Keychain and Linux in the desktop
+  keyring (Secret Service), when one is available when the session is saved; otherwise it is kept in a JSON file that only your user can read
   (the plugin sets mode `0600` on the file and `0700` on its folder). That file is **not encrypted**, so treat it like an
   SSH key: keep it out of backups and cloud-synced folders. Once a session lives in the keyring it stays there: if the
   keyring is locked later, a refreshed session is kept in memory for that run and the saved copy is left alone, and
   nothing is ever overwritten while the keyring cannot be read.
 - **Where things are stored**: Windows uses `<Orca data dir>/plugin_data/elegoo_cc2_cloud/`. Linux uses
-  `${XDG_CONFIG_HOME:-$HOME/.config}/OrcaSlicer/plugin_data/elegoo_cc2_cloud/`. With Secret Service the session file
-  only holds a marker and the keyring holds the session.
+  `${XDG_CONFIG_HOME:-$HOME/.config}/OrcaSlicer/plugin_data/elegoo_cc2_cloud/` and macOS
+  `~/Library/Application Support/OrcaSlicer/plugin_data/elegoo_cc2_cloud/`. With the keyring or the Keychain the session
+  file only holds a marker and the keyring holds the session.
 - **Local bridge**: the plugin listens on `127.0.0.1:47890` (loopback only, requests with another Host header are refused)
   and accepts the two requests Orca's Elegoo Link host makes; nothing else is served.
 - **What leaves the PC**: requests to the Elegoo cloud (`account.elegoo.com`, `matrix.elegoo.com`, its storage and
@@ -166,12 +182,16 @@ Orca analyses a plugin's code and lists capabilities. For this plugin, in plain 
   (`CryptUnprotectData`, one call in the plugin). The scanner matches the API name and cannot tell your own file from
   another app's; the only file the plugin ever decrypts is `plugin_data/elegoo_cc2_cloud/cc2_session.dat`, which it wrote.
   Nothing is read from ElegooSlicer, browsers or other apps. On Linux the session goes to the desktop keyring through
-  the `secret-tool` command (or into a file only you can read) and the same applies: only the plugin's own entry.
+  the `secret-tool` command, on macOS to the Keychain through `security` (or into a file only you can read), and the
+  same applies: only the plugin's own entry.
 - **Loads content from the internet:** the two Agora SDKs come from `cdn.jsdelivr.net` when the tab opens.
 - **Compiled code:** on Windows, WinHTTP, Winsock, DPAPI and the file dialog are called through `ctypes` (Windows system
   libraries). On Linux nothing is compiled: the plugin runs the desktop tools `xdg-open`, `zenity` / `kdialog` and
   `secret-tool` with fixed arguments (no shell).
 - **Local network:** the loopback bridge on `127.0.0.1:47890` only, and the sign-in pass-through on a random loopback port.
+- **macOS:** the plugin runs `/usr/bin/security`, `/usr/bin/osascript` and `/usr/bin/open` with fixed arguments (no shell);
+  the session is hex encoded and sent to `security -i` on stdin, so it never appears in a command line. If a Keychain
+  write cannot be verified by reading it back, the plugin falls back to the private file and says so in the tab's Log.
 - **Environment variables:** `CC2_DATA_DIR` (used by the tests to point the data folder elsewhere). On Linux also
   `XDG_CONFIG_HOME`, `XDG_CURRENT_DESKTOP`, `DBUS_SESSION_BUS_ADDRESS` / `XDG_RUNTIME_DIR`, and `APPDIR` (the plugin
   removes AppImage library paths from the environment before it starts `zenity`, `kdialog`, `xdg-open` or `secret-tool`).
@@ -212,7 +232,7 @@ tables are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - Orca's plugin API is new and its printer-agent support is marked work in progress.
 - Filament sync: Orca may show *"unknown or incompatible filaments mapped to generic preset"* for slots whose type has
   no Elegoo preset (PA, PET and the rare types). The result is still correct, with the generic preset and the right colour.
-- Windows and Linux x86_64 only. macOS is not supported.
+- Windows and Linux x86_64 are the targets; macOS is experimental and untested; ARM on Windows or Linux is not supported.
 
 ## Troubleshooting
 
@@ -227,11 +247,14 @@ tables are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 ```
 assets/    icon (SVG, PNG, WebP, JPEG)
 docs/      protocol notes
-plugin/    standalone Windows and Linux installers (same Python source)
+plugin/    the installable plugin, one folder per operating system
+  windows/   elegoo_cc2_cloud_win_x86_64.py
+  linux/     elegoo_cc2_cloud_linux_x86_64.py
+  macos/     elegoo_cc2_cloud_macosx_arm64.py, elegoo_cc2_cloud_macosx_x86_64.py
 ```
 
-The two platform files contain the same source and use platform-suffixed filenames for Orca. After editing
-the Windows-named source, copy it over the Linux-named file and check that they match with `cmp`.
+All plugin files contain the same source and differ only in the platform suffix Orca expects. After editing the
+Windows one, copy it over the others and check that they match with `cmp`.
 
 ## License
 

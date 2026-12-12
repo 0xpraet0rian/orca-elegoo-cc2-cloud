@@ -13,7 +13,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
                    a real Linux machine by the author)
   Needs .......... an Elegoo account and one Python file. On Linux also the
                    desktop tools xdg-utils and zenity or kdialog (and
-                   libsecret for the keyring, optional)
+                   libsecret for the keyring, optional). macOS needs
+                   nothing extra
   License ........ PolyForm Noncommercial 1.0.0 (free for personal and other
                    non-commercial use, not for sale or commercial use)
   Status ......... experimental, built and tested against one printer
@@ -55,16 +56,18 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     with its result and how long it took. It also shows the filament slots
     offered to Orca's sync and when Orca's machine is linked.
 
-  WINDOWS AND LINUX
+  WINDOWS, LINUX AND MACOS
     The same plugin works on Windows x86_64 and Linux x86_64 (Wayland and
     X11). Linux support was contributed by Berkwe; it has been checked with
     tests and a code review, but not yet run on a real Linux machine by the
-    author. macOS is not supported.
+    author. A macOS build exists too (Apple Silicon and Intel). It is
+    experimental and has never been run on a Mac.
 
   OWN SIGN-IN
     You sign in with Elegoo's own page. The session is kept with Windows
-    DPAPI encryption, or on Linux in the desktop keyring or in a file only
-    you can read (that file is not encrypted). It survives reinstalling the
+    DPAPI encryption, on macOS in the Keychain, on Linux in the desktop
+    keyring, or else in a file only you can read (that file is not
+    encrypted). It survives reinstalling the
     plugin.
 
   EXTRAS
@@ -81,8 +84,10 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
      turn on "Use printer agents instead of print hosts".
 
   2. Plugins > Install local plugin:
-     choose elegoo_cc2_cloud_win_x86_64.py on Windows or
-     elegoo_cc2_cloud_linux_x86_64.py on Linux and accept the permissions.
+     choose elegoo_cc2_cloud_win_x86_64.py on Windows,
+     elegoo_cc2_cloud_linux_x86_64.py on Linux, or on macOS
+     elegoo_cc2_cloud_macosx_arm64.py (Apple Silicon) or
+     elegoo_cc2_cloud_macosx_x86_64.py (Intel), and accept the permissions.
 
   3. In the printer preset (Printer settings > Basic information >
      Advanced) set Printer Agent to "Elegoo CC2 (cloud)".
@@ -107,8 +112,18 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   it again. The old copy stays in memory until then.
 
   File names: Orca and Orca Cloud want the platform at the end of the file
-  name. Use elegoo_cc2_cloud_win_x86_64.py on Windows and
-  elegoo_cc2_cloud_linux_x86_64.py on Linux (same content in both).
+  name. Use the _win_x86_64, _linux_x86_64, _macosx_arm64 or
+  _macosx_x86_64 file for your system (same content in all of them).
+
+  ON MACOS (experimental, untested)
+    - Nothing to install: the plugin only uses tools that ship with macOS
+      (Keychain, the system file panel, and the open command).
+    - The session goes into the Keychain. macOS normally shows no prompt; a
+      locked login keychain can show an unlock dialog, which the plugin
+      stops waiting for after 15 seconds.
+    - If the Keychain does not accept the session, the tab's Log says so and
+      the session is kept in a file only you can read (not encrypted).
+    - Please report what happens: this build has not been run on a Mac.
 
   ON LINUX
     - Install xdg-utils (opens your browser) and zenity or kdialog (the file
@@ -152,7 +167,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     the rare types). The result is still right: the generic preset and the
     colour from the Canvas.
   - LAN mode is not supported. Files of 500 MB or more are not supported.
-  - Windows and Linux x86_64 only (macOS and ARM are not supported).
+  - Windows and Linux x86_64 are the targets. macOS is experimental and
+    untested. ARM on Windows or Linux is not supported.
 
   If something fails, look at the Command console in the tab:
     "Another session"        ElegooSlicer or an old tab is still connected.
@@ -203,8 +219,9 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
   - Your password passes through the plugin on its way to Elegoo's sign-in
     page. It is never stored or logged. Only the session Elegoo returns is
-    kept, using Windows DPAPI on Windows, or the desktop keyring (Secret
-    Service) or a file only you can read on Linux. That file is not encrypted.
+    kept, using Windows DPAPI on Windows, the Keychain on macOS, or the
+    desktop keyring (Secret Service) on Linux; without one, a file only you
+    can read. That file is not encrypted.
   - The plugin listens on 127.0.0.1 only (port 47890 for Orca's Print button).
     Requests with another Host header are refused.
   - Traffic goes to the Elegoo cloud and Agora (the cloud's messaging and

@@ -160,7 +160,8 @@ Read from `ElegooLink.cpp` in OrcaSlicer; the plugin answers these on `127.0.0.1
 
 ## 6. OrcaSlicer plugin facts used
 
-- The file name must end with the platform, for example `_win_x86_64.py`; metadata is a PEP 723 block.
+- The file name must end with the platform: `_win_x86_64`, `_linux_x86_64`, `_macosx_arm64` or `_macosx_x86_64` (Orca Cloud
+  also knows `win_arm64`, `linux_arm64`, `macosx_universal`, `macosx`, `any`); metadata is a PEP 723 block.
 - Printer agents subclass `orca.printer_agent.PrinterAgentBase` and are enabled by the experimental setting
   *Use printer agents instead of print hosts*.
 - Reinstalling a plugin deletes its whole folder. Persistent data lives outside it as described in the README.

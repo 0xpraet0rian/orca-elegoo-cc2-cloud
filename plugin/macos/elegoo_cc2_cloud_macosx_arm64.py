@@ -19,7 +19,7 @@ Architecture
   * JS page : the "Elegoo CC2" tab loads Agora Web RTM and is only a transport
               (commands are published over RTM; the cloud has no other command path)
   * Auth    : Elegoo browser sign-in and an encrypted local session (Windows DPAPI; on Linux the Secret Service
-              keyring, with a file readable only by you as fallback). The plugin never reads another application's saved
+              keyring, on macOS the Keychain, with a file readable only by you as fallback). The plugin never reads another application's saved
               credentials.
 """
 import re
@@ -51,12 +51,15 @@ AGENT_ID = "elegoo_cc2_cloud"
 AGORA_APP_ID = "d035320941e34cd5bc4ec106eff05580"  # public id from elegoo-link rtm_service.cpp
 IS_WINDOWS = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
+IS_MACOS = sys.platform == "darwin"
 _HERE = Path(os.path.abspath(__file__)).parent
 if IS_WINDOWS:
     import ctypes
     import ctypes.wintypes as wt
 
     _DEFAULT_DATA = _HERE.parent.parent / "plugin_data" / AGENT_ID
+elif IS_MACOS:
+    _DEFAULT_DATA = Path.home() / "Library" / "Application Support" / "OrcaSlicer" / "plugin_data" / AGENT_ID
 else:
     _config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     if not _config.is_absolute():
@@ -321,8 +324,21 @@ else:
         return env
 
     def _pick_gcode():
-        """Use a desktop-native dialog when available, including on Wayland."""
+        """Use a desktop-native dialog when available, including on Wayland. On macOS: the system open panel."""
         title = "Send G-code to the printer"
+        if IS_MACOS:
+            script = 'POSIX path of (choose file with prompt "%s" of type {"gcode", "3mf"})' % title
+            try:
+                result = subprocess.run(["/usr/bin/osascript", "-e", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900)
+            except subprocess.TimeoutExpired:
+                return ""
+            except OSError as error:
+                raise RuntimeError("The macOS file dialog could not be started.") from error
+            if result.returncode == 0:
+                return os.fsdecode(result.stdout.removesuffix(b"\n"))
+            if b"-128" in result.stderr:   # "User canceled."
+                return ""
+            raise RuntimeError("The macOS file dialog failed.")
         kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
         dialogs = [
             ("zenity", "--file-selection", "--title=" + title, "--file-filter=G-code | *.gcode *.3mf",
@@ -357,6 +373,14 @@ else:
             raise RuntimeError("No graphical file chooser is available. Check your display and install Zenity or KDialog.") from error
 
     def _open_url(url):
+        if IS_MACOS:
+            try:
+                result = subprocess.run(["/usr/bin/open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                raise OSError("macOS could not open your default browser.") from error
+            if result.returncode:
+                raise OSError("macOS could not open your default browser (exit %d)." % result.returncode)
+            return
         opener = shutil.which("xdg-open")
         if not opener:
             raise OSError("Install xdg-utils to open your default browser.")
@@ -757,8 +781,68 @@ def _atomic_write(path, data):
 _KEYRING_MARKER = b"CC2:SecretService:v1"
 
 
+def _keychain_call(action, data=None):
+    """macOS Keychain through /usr/bin/security. Same contract as _secret_call. The secret is hex encoded and sent to
+    `security -i` on stdin, so it never appears in a command line. `security -i` reads one command per line (about 4000
+    characters at most), so the secret is stored in chunks, one item per chunk. Unverified on a real Mac."""
+    tool = "/usr/bin/security"
+    account = hashlib.sha256(os.fsencode(_DATA.resolve())).hexdigest()
+    chunk = 1500                                  # bytes, 3000 hex characters per command line
+    item = lambda i: ["-a", "%s-%d" % (account, i), "-s", AGENT_ID]
+
+    def run(args, stdin=None):
+        try:
+            return subprocess.run([tool] + args, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    if action == "lookup":
+        parts = []
+        for i in range(64):
+            r = run(["find-generic-password"] + item(i) + ["-w"])
+            if r is None:
+                return None
+            if r.returncode == 44:                # errSecItemNotFound: the end of the chunks
+                break
+            if r.returncode != 0:
+                return r.returncode, b"", r.stderr
+            try:
+                parts.append(bytes.fromhex(r.stdout.decode("ascii").strip()))
+            except ValueError:
+                return 1, b"", b"bad keychain value"
+        return (0, b"".join(parts), b"") if parts else (1, b"", b"")
+    if action == "store":
+        chunks = [data[i:i + chunk] for i in range(0, len(data), chunk)] or [b""]
+        for i, part in enumerate(chunks):
+            line = 'add-generic-password %s -l "OrcaSlicer Elegoo CC2 Cloud" -w %s -U\n' % (" ".join(item(i)), part.hex())
+            r = run(["-i"], line.encode("ascii"))
+            if r is None:
+                return None
+        for i in range(len(chunks), 64):          # chunks of an older, longer session
+            r = run(["delete-generic-password"] + item(i))
+            if r is None or r.returncode != 0:
+                break
+        back = _keychain_call("lookup")           # `security -i` hides the exit status of its commands: verify by reading back
+        return (0, b"", b"") if back and back[0] == 0 and back[1] == data else (1, b"", b"keychain write not verified")
+    if action == "clear":
+        ok = True
+        for i in range(64):
+            r = run(["delete-generic-password"] + item(i))
+            if r is None:
+                return None
+            if r.returncode == 44:
+                break
+            if r.returncode != 0:
+                ok = False
+                break
+        return (0, b"", b"") if ok else (1, b"", b"")
+    return None
+
+
 def _secret_call(action, data=None):
     """Run secret-tool with the secret on stdin (never in argv). Returns (returncode, stdout, stderr) or None."""
+    if IS_MACOS:
+        return _keychain_call(action, data)
     tool = shutil.which("secret-tool")
     if not tool or not (os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("XDG_RUNTIME_DIR")):
         return None
@@ -789,6 +873,8 @@ class Session:
         self.unreadable = False      # Linux: the saved session exists but could not be read (locked keyring); never overwrite it
         self.retry_at = 0.0
         self.keyring_backed = False  # Linux: the session lives in the keyring; never move it to a plain file on a later failure
+        self.notice = lambda msg: None   # the plugin sets this to its tab Log
+        self.notified = False
 
     def _read_linux(self):
         try:
@@ -861,6 +947,9 @@ class Session:
                 _secret_tool("clear")    # no stale copy of an older session stays in the keyring
                 stored = secret          # the file is created with mode 0600 inside a 0700 folder
                 self.keyring_backed = False
+                if d.get("token") and not self.notified:
+                    self.notified = True
+                    self.notice("No keyring accepted the session, so it is kept in a file only you can read (not encrypted).")
             _atomic_write(SESSION_FILE, stored)
             self.d = dict(d)
             self.unreadable = False
@@ -2456,6 +2545,7 @@ WATCHDOG_STOP = None
 def _start_bridge():
     global BRIDGE, WATCHDOG_STOP
     HUB.hosts.add("127.0.0.1:%d" % BRIDGE_PORT)
+    SESSION.notice = HUB.log
     def preload():   # last known slots and serial: Orca can sync right after it starts, before the cloud link is up
         try:
             if not HUB.sn:
