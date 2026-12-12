@@ -266,9 +266,21 @@ not an OSI open-source one.
 Third-party parts keep their own terms: the Agora web SDKs are loaded from a CDN at runtime under Agora's terms, and
 the protocol knowledge comes from the public Apache-2.0 `elegoo-link` sources (no code copied).
 
-## Credits and disclaimer
+## Credits and thanks
 
-The protocol was worked out from the public [`elegoo-link`](https://github.com/elegooofficial/elegoo-link) sources
-(Apache-2.0), the OrcaSlicer plugin documentation, and logs and traffic from the author's own printer and slicer.
-Plugin by [0xpraet0rian](https://0xpraet0rian.github.io/). Linux support contributed by [Berkwe](https://github.com/Berkwe). Personal project, not affiliated with or endorsed by
-Elegoo or the OrcaSlicer project. Use at your own risk: it can start prints, move axes and heat the printer.
+Plugin by [0xpraet0rian](https://0xpraet0rian.github.io/).
+
+**Contributors**
+
+- [Berkwe](https://github.com/Berkwe): the Linux x86_64 port ([pull request #1](https://github.com/0xpraet0rian/orca-elegoo-cc2-cloud/pull/1)):
+  the Linux file picker, browser launch, Secret Service storage, the portable HTTP and socket layer and the Linux
+  install notes. Thank you for the time and the care you put into it.
+
+Thanks as well to everyone who tries the Linux and macOS builds and reports what happens, and to the OrcaSlicer team
+for the plugin system.
+
+**Sources.** The protocol was worked out from the public [`elegoo-link`](https://github.com/elegooofficial/elegoo-link)
+sources (Apache-2.0), the OrcaSlicer plugin documentation, and logs and traffic from the author's own printer and slicer.
+
+**Disclaimer.** Personal project, not affiliated with or endorsed by Elegoo or the OrcaSlicer project. Use at your own
+risk: it can start prints, move axes and heat the printer.

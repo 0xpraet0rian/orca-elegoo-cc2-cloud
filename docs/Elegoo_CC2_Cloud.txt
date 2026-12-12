@@ -163,13 +163,21 @@ PRIVACY
     session so the filament sync works at start-up.
 
 
-CREDITS
+CREDITS AND THANKS
 ----------------------------------------
 
-  Plugin by 0xpraet0rian, https://0xpraet0rian.github.io/. Linux support by
-  Berkwe. Protocol worked out from the public elegoo-link sources
-  (Apache-2.0), the OrcaSlicer plugin documentation and traffic from the
-  author's own printer.
+  Plugin by 0xpraet0rian, https://0xpraet0rian.github.io/
+
+  Contributors:
+    Berkwe (github.com/Berkwe): the Linux x86_64 port (file picker, browser
+    launch, keyring storage, portable network layer, install notes). Thank
+    you for the time and care you put into it.
+
+  Thanks too to everyone who tries the Linux and macOS builds and reports
+  what happens, and to the OrcaSlicer team for the plugin system.
+
+  Protocol worked out from the public elegoo-link sources (Apache-2.0), the
+  OrcaSlicer plugin documentation and traffic from the author's own printer.
 
   Personal project, not affiliated with or endorsed by Elegoo or the
   OrcaSlicer project. Use at your own risk: it can start prints, move axes
