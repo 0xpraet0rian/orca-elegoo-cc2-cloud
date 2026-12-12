@@ -26,6 +26,7 @@
 | | |
 |---|---|
 | **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by filament type; switch off with *Start after Orca upload*) |
+| **Windows and Linux** | One Python source for Windows x86_64 and Linux x86_64, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe and has not been run on a real Linux machine by the maintainer yet (see *Status*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
 | **Filament sync** | The Canvas slots (type, colour and Elegoo's filament name) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them. Set *Preferences > Filament sync mode* to *Filament & Color* for the full list; *Color only* just recolours the filaments you already have. Slots are linked to the matching Elegoo preset (for example *PLA Matte* to *Elegoo PLA Matte*); types without an Elegoo preset use Orca's generic ones |
 | **Send G-code** | A button in the tab: pick a `.gcode` or `.gcode.3mf` with the native file dialog and upload it to the printer, then start it from *Printer files* |
@@ -91,6 +92,10 @@ Notes:
 - **Close ElegooSlicer** while connected: the Elegoo account allows one cloud session at a time.
 - Reinstalling a plugin makes Orca delete its folder. The session and settings are kept outside it, so you do not
   have to sign in again after an update.
+- Orca and Orca Cloud expect the file name to end with the platform: `..._win_x86_64.py` on Windows and
+  `..._linux_x86_64.py` on Linux. The two files in `plugin/` have identical content. Orca Cloud also knows `win_arm64`,
+  `linux_arm64`, `macosx_arm64`, `macosx_x86_64`, `macosx_universal` and `any`, but only Windows x86_64 and Linux
+  x86_64 are provided here; macOS and ARM are not supported or tested.
 - **After reinstalling, close Orca completely and start it again.** The old plugin instance stays in memory and keeps
   the bridge port.
 - The last Canvas slots are cached, so the filament sync works right after Orca starts; they are refreshed as soon as

@@ -55,6 +55,12 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     with its result and how long it took. It also shows the filament slots
     offered to Orca's sync and when Orca's machine is linked.
 
+  WINDOWS AND LINUX
+    The same plugin works on Windows x86_64 and Linux x86_64 (Wayland and
+    X11). Linux support was contributed by Berkwe; it has been checked with
+    tests and a code review, but not yet run on a real Linux machine by the
+    author. macOS is not supported.
+
   OWN SIGN-IN
     You sign in with Elegoo's own page. The session is kept with Windows
     DPAPI encryption, or on Linux in the desktop keyring or in a file only
@@ -100,6 +106,22 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   After reinstalling or updating the plugin, close Orca completely and start
   it again. The old copy stays in memory until then.
 
+  File names: Orca and Orca Cloud want the platform at the end of the file
+  name. Use elegoo_cc2_cloud_win_x86_64.py on Windows and
+  elegoo_cc2_cloud_linux_x86_64.py on Linux (same content in both).
+
+  ON LINUX
+    - Install xdg-utils (opens your browser) and zenity or kdialog (the file
+      picker). Example for Arch: sudo pacman -S xdg-utils zenity
+    - Optional: libsecret (secret-tool) and a running, unlocked keyring (GNOME
+      Keyring or KWallet) so the session goes into the keyring. Without it
+      the session is kept in a file only you can read, which is not
+      encrypted. Keep that folder out of backups and cloud sync.
+    - On Wayland, if Orca's window or the file dialog does not appear, try
+      GDK_BACKEND=x11 orca-slicer with XWayland installed.
+    - If port 47890 is taken by another program, the plugin says so in the
+      tab's Log. Close that program and reload the plugin.
+
 
 --------------------------------------------------------------------------------
   PRINTING
@@ -130,6 +152,7 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     the rare types). The result is still right: the generic preset and the
     colour from the Canvas.
   - LAN mode is not supported. Files of 500 MB or more are not supported.
+  - Windows and Linux x86_64 only (macOS and ARM are not supported).
 
   If something fails, look at the Command console in the tab:
     "Another session"        ElegooSlicer or an old tab is still connected.
