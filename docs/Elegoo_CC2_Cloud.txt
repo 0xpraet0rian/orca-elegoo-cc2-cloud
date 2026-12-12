@@ -8,8 +8,12 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
   Printer ........ Elegoo Centauri Carbon 2 Combo
                    (the version without Canvas has not been tested)
-  Orca ........... 2.5.x, Windows
-  Needs .......... an Elegoo account, nothing to install (one Python file)
+  Orca ........... 2.5.x, Windows and Linux x86_64
+                   (Linux is community-contributed and not yet tested on
+                   a real Linux machine by the author)
+  Needs .......... an Elegoo account and one Python file. On Linux also the
+                   desktop tools xdg-utils and zenity or kdialog (and
+                   libsecret for the keyring, optional)
   License ........ PolyForm Noncommercial 1.0.0 (free for personal and other
                    non-commercial use, not for sale or commercial use)
   Status ......... experimental, built and tested against one printer
@@ -34,7 +38,7 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     the author's own machine.
 
   SEND G-CODE
-    A button in the plugin tab: pick a .gcode or .gcode.3mf with the Windows
+    A button in the plugin tab: pick a .gcode or .gcode.3mf with the native
     file dialog and upload it, without using Orca's Print button.
 
   CONTROL TAB
@@ -52,8 +56,10 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     offered to Orca's sync and when Orca's machine is linked.
 
   OWN SIGN-IN
-    You sign in with Elegoo's own page. The session is stored encrypted
-    (Windows DPAPI) and survives reinstalling the plugin.
+    You sign in with Elegoo's own page. The session is kept with Windows
+    DPAPI encryption, or on Linux in the desktop keyring or in a file only
+    you can read (that file is not encrypted). It survives reinstalling the
+    plugin.
 
   EXTRAS
     Three themes (Simple dark, Simple white, 0xpraet0rian), a Guide pop-up
@@ -69,7 +75,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
      turn on "Use printer agents instead of print hosts".
 
   2. Plugins > Install local plugin:
-     choose elegoo_cc2_cloud_win_x86_64.py and accept the permissions.
+     choose elegoo_cc2_cloud_win_x86_64.py on Windows or
+     elegoo_cc2_cloud_linux_x86_64.py on Linux and accept the permissions.
 
   3. In the printer preset (Printer settings > Basic information >
      Advanced) set Printer Agent to "Elegoo CC2 (cloud)".
@@ -123,7 +130,6 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
     the rare types). The result is still right: the generic preset and the
     colour from the Canvas.
   - LAN mode is not supported. Files of 500 MB or more are not supported.
-  - Windows only.
 
   If something fails, look at the Command console in the tab:
     "Another session"        ElegooSlicer or an old tab is still connected.
@@ -174,7 +180,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
   - Your password passes through the plugin on its way to Elegoo's sign-in
     page. It is never stored or logged. Only the session Elegoo returns is
-    kept, encrypted with Windows DPAPI.
+    kept, using Windows DPAPI on Windows, or the desktop keyring (Secret
+    Service) or a file only you can read on Linux. That file is not encrypted.
   - The plugin listens on 127.0.0.1 only (port 47890 for Orca's Print button).
     Requests with another Host header are refused.
   - Traffic goes to the Elegoo cloud and Agora (the cloud's messaging and
