@@ -1,244 +1,176 @@
-================================================================================
-  ELEGOO CC2C CLOUD                                                    v1.0.4
-  OrcaSlicer plugin for the Elegoo Centauri Carbon 2, over the Elegoo cloud
-================================================================================
+ELEGOO CC2C CLOUD  v1.0.4
+OrcaSlicer plugin for the Elegoo Centauri Carbon 2, over the Elegoo cloud
+========================================
 
 Print from OrcaSlicer's own Print button, control the printer and watch its
 camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
 
-  Printer ........ Elegoo Centauri Carbon 2 Combo
-                   (the version without Canvas has not been tested)
-  Orca ........... 2.5.x, Windows and Linux x86_64
-                   (Linux is community-contributed and not yet tested on
-                   a real Linux machine by the author)
-  Needs .......... an Elegoo account and one Python file. On Linux also the
-                   desktop tools xdg-utils and zenity or kdialog (and
-                   libsecret for the keyring, optional). macOS needs
-                   nothing extra
-  License ........ PolyForm Noncommercial 1.0.0 (free for personal and other
-                   non-commercial use, not for sale or commercial use)
-  Status ......... experimental, built and tested against one printer
+  Printer .... Elegoo Centauri Carbon 2 Combo (without Canvas: not tested)
+  Systems .... Windows x86_64 and Linux x86_64. macOS is experimental.
+  Needs ...... an Elegoo account. Linux also: xdg-utils and zenity or
+               kdialog (libsecret optional).
+  License .... PolyForm Noncommercial 1.0.0 (free for personal and other
+               non-commercial use, not for sale or commercial use)
+  Status ..... experimental, tested on one printer. Linux (contributed by
+               Berkwe) and macOS have not been run on a real machine yet.
 
 
---------------------------------------------------------------------------------
-  WHAT IT DOES
---------------------------------------------------------------------------------
+WHAT IT DOES
+----------------------------------------
 
   PRINT FROM ORCA
     Slice, press Print. The file goes to the Elegoo cloud, the printer
     downloads it and the print starts by itself. Each colour is matched to a
-    filament slot by filament type (PLA goes to a PLA slot).
+    filament slot by filament type.
 
-  FILAMENT SYNC (Canvas -> Orca)
-    Orca's own "Synchronize filament list" button, in the Filament section,
-    fills your filament list from the Canvas slots: how many filaments, their
-    colours and their types. Slots are linked to the matching Elegoo preset
-    (for example "PLA Matte" becomes Elegoo PLA Matte); types that Elegoo has
-    no preset for use Orca's generic ones. The last slots are remembered, so
-    it also works right after Orca starts. Fully tested and fully working on
-    the author's own machine.
+  FILAMENT SYNC (Canvas to Orca)
+    Orca's own "Synchronize filament list" button fills your filament list
+    from the Canvas slots: how many filaments, their colours and types.
+    Slots are linked to the matching Elegoo preset (for example "PLA Matte");
+    types without an Elegoo preset use Orca's generic ones. The last slots are
+    remembered, so it works right after Orca starts. Fully tested on the
+    author's own machine.
 
   SEND G-CODE
-    A button in the plugin tab: pick a .gcode or .gcode.3mf with the native
-    file dialog and upload it, without using Orca's Print button.
+    A button in the tab: pick a .gcode or .gcode.3mf and upload it without
+    using Orca's Print button.
 
   CONTROL TAB
-    Pause, resume, stop, print speed. Nozzle and bed temperatures. Motion
-    and homing with an X / Y / Z read-out. Fans and light. Canvas filament
-    load and unload. Printer files and print history with page buttons.
+    Pause, resume, stop, print speed. Nozzle and bed temperatures. Motion and
+    homing with an X / Y / Z read-out. Fans and light. Canvas filament load
+    and unload. Printer files and print history with page buttons.
 
   CAMERA
     Live view, starts by itself, resizable or full screen.
 
   GRAPHS AND CONSOLE
-    Temperature graph next to the temperatures, fan graph next to the fans
-    (5 min, 30 min or 2 h). A console lists every command sent to the printer
-    with its result and how long it took. It also shows the filament slots
-    offered to Orca's sync and when Orca's machine is linked.
-
-  WINDOWS, LINUX AND MACOS
-    The same plugin works on Windows x86_64 and Linux x86_64 (Wayland and
-    X11). Linux support was contributed by Berkwe; it has been checked with
-    tests and a code review, but not yet run on a real Linux machine by the
-    author. A macOS build exists too (Apple Silicon and Intel). It is
-    experimental and has never been run on a Mac.
-
-  OWN SIGN-IN
-    You sign in with Elegoo's own page. The session is kept with Windows
-    DPAPI encryption, on macOS in the Keychain, on Linux in the desktop
-    keyring, or else in a file only you can read (that file is not
-    encrypted). It survives reinstalling the
-    plugin.
+    Temperature and fan graphs (5 min, 30 min or 2 h). A console lists every
+    command sent to the printer with its result and duration, the filament
+    slots offered to Orca's sync, and when Orca's machine is linked.
 
   EXTRAS
-    Three themes (Simple dark, Simple white, 0xpraet0rian), a Guide pop-up
-    next to the theme selector, automatic reconnection when the link drops,
-    automatic refresh of slots, files and history.
+    Three themes, a Guide pop-up, automatic reconnection, automatic refresh of
+    slots, files and history.
 
 
---------------------------------------------------------------------------------
-  SETUP (once)
---------------------------------------------------------------------------------
+SETUP (once)
+----------------------------------------
 
-  1. Orca > Preferences > Developer > Experimental features:
-     turn on "Use printer agents instead of print hosts".
+  1. Orca > Preferences > Developer > Experimental features: turn on "Use
+     printer agents instead of print hosts".
+  2. Plugins > Install local plugin: choose the file for your system and
+     accept the permissions:
+       elegoo_cc2_cloud_win_x86_64.py       Windows
+       elegoo_cc2_cloud_linux_x86_64.py     Linux
+       elegoo_cc2_cloud_macosx_arm64.py     macOS, Apple Silicon
+       elegoo_cc2_cloud_macosx_x86_64.py    macOS, Intel
+     (same content in all; Orca wants the system at the end of the name)
+  3. In the printer preset (Printer settings > Basic information > Advanced)
+     set Printer Agent to "Elegoo CC2 (cloud)".
+  4. Open the "Elegoo CC2" tab and press "Sign in with Elegoo". The tab then
+     connects by itself. Keep it open while you print.
+  5. For Orca's Print button, add a physical printer (icon next to the
+     printer name): Host Type "Elegoo Link", Hostname 127.0.0.1:47890, API
+     key empty (or 123456). Press Test, then select that printer.
+  6. For the filament sync: Orca > Preferences > Filament sync mode >
+     "Filament & Color" ("Color only" just recolours existing filaments).
 
-  2. Plugins > Install local plugin:
-     choose elegoo_cc2_cloud_win_x86_64.py on Windows,
-     elegoo_cc2_cloud_linux_x86_64.py on Linux, or on macOS
-     elegoo_cc2_cloud_macosx_arm64.py (Apple Silicon) or
-     elegoo_cc2_cloud_macosx_x86_64.py (Intel), and accept the permissions.
+  After reinstalling or updating, close Orca completely and start it again.
 
-  3. In the printer preset (Printer settings > Basic information >
-     Advanced) set Printer Agent to "Elegoo CC2 (cloud)".
+  LINUX: install xdg-utils (browser) and zenity or kdialog (file picker),
+  e.g. sudo pacman -S xdg-utils zenity. Optional: libsecret and an unlocked
+  GNOME Keyring or KWallet for the session. On Wayland, if a window does not
+  appear, try GDK_BACKEND=x11 orca-slicer. If port 47890 is taken, the tab's
+  Log says so; close the other program and reload the plugin.
 
-  4. Open the "Elegoo CC2" tab and press "Sign in with Elegoo".
-     The tab then connects by itself. Keep the tab open while you print.
-
-  5. To make Orca's Print button work, add a physical printer (icon next to
-     the printer name in the Printer panel):
-
-         Host Type ....... Elegoo Link
-         Hostname ........ 127.0.0.1:47890
-         API key ......... empty (or 123456)
-
-     Press Test, it should succeed, then select that printer.
-
-  6. For the filament sync: Orca > Preferences > Filament sync mode, choose
-     "Filament & Color" (the full list). "Color only" just recolours the
-     filaments you already have.
-
-  After reinstalling or updating the plugin, close Orca completely and start
-  it again. The old copy stays in memory until then.
-
-  File names: Orca and Orca Cloud want the platform at the end of the file
-  name. Use the _win_x86_64, _linux_x86_64, _macosx_arm64 or
-  _macosx_x86_64 file for your system (same content in all of them).
-
-  ON MACOS (experimental, untested)
-    - Nothing to install: the plugin only uses tools that ship with macOS
-      (Keychain, the system file panel, and the open command).
-    - The session goes into the Keychain. macOS normally shows no prompt; a
-      locked login keychain can show an unlock dialog, which the plugin
-      stops waiting for after 15 seconds.
-    - If the Keychain does not accept the session, the tab's Log says so and
-      the session is kept in a file only you can read (not encrypted).
-    - Please report what happens: this build has not been run on a Mac.
-
-  ON LINUX
-    - Install xdg-utils (opens your browser) and zenity or kdialog (the file
-      picker). Example for Arch: sudo pacman -S xdg-utils zenity
-    - Optional: libsecret (secret-tool) and a running, unlocked keyring (GNOME
-      Keyring or KWallet) so the session goes into the keyring. Without it
-      the session is kept in a file only you can read, which is not
-      encrypted. Keep that folder out of backups and cloud sync.
-    - On Wayland, if Orca's window or the file dialog does not appear, try
-      GDK_BACKEND=x11 orca-slicer with XWayland installed.
-    - If port 47890 is taken by another program, the plugin says so in the
-      tab's Log. Close that program and reload the plugin.
+  MACOS: nothing to install. The session goes into the Keychain (a locked
+  login keychain may show an unlock dialog; the plugin stops waiting after
+  15 seconds). If the Keychain refuses it, the Log says so and the session
+  goes to a private file. Not run on a Mac yet: please report what happens.
 
 
---------------------------------------------------------------------------------
-  PRINTING
---------------------------------------------------------------------------------
+PRINTING
+----------------------------------------
 
-  1. Slice your plate.
-  2. Press Print.
-  3. Orca sits at about 99% for one to two minutes while the file goes to
-     the cloud and the printer downloads it. That is normal.
-  4. The print starts by itself. Progress is in the plugin tab.
+  1. Slice your plate. 2. Press Print. 3. Orca sits at about 99% for one to
+  two minutes while the file goes to the cloud and the printer downloads it.
+  That is normal. 4. The print starts by itself; progress is in the tab.
 
-  Prefer to choose the filament slots yourself? Untick "Start after Orca
-  upload" in the Files bar, then press Print on the file in "Printer files".
+  To choose the slots yourself, untick "Start after Orca upload" in the
+  Files bar and press Print on the file in "Printer files".
 
 
---------------------------------------------------------------------------------
-  GOOD TO KNOW
---------------------------------------------------------------------------------
+GOOD TO KNOW
+----------------------------------------
 
-  - One cloud session per Elegoo account. Close ElegooSlicer while this
-    plugin is connected.
-  - The plugin tab must stay open: it holds the connection to the printer.
-  - Orca's built-in Elegoo Link only uploads the file for this printer and
-    never starts it, so the plugin plays the printer on 127.0.0.1 and does the
-    upload and the start itself.
-  - The filament sync may show "unknown or incompatible filaments mapped to
-    generic preset" for slots whose type has no Elegoo preset (PA, PET and
-    the rare types). The result is still right: the generic preset and the
-    colour from the Canvas.
-  - LAN mode is not supported. Files of 500 MB or more are not supported.
-  - Windows and Linux x86_64 are the targets. macOS is experimental and
-    untested. ARM on Windows or Linux is not supported.
-
-  If something fails, look at the Command console in the tab:
-    "Another session"        ElegooSlicer or an old tab is still connected.
-    "Offline in the cloud"   the printer is off or has no Wi-Fi.
+  - One cloud session per Elegoo account: close ElegooSlicer while connected.
+  - The tab must stay open; it holds the connection to the printer.
+  - Orca's built-in Elegoo Link only uploads the file and never starts it,
+    so the plugin plays the printer on 127.0.0.1 and does the upload and
+    the start itself.
+  - The sync may say "unknown or incompatible filaments mapped to generic
+    preset" for types with no Elegoo preset (PA, PET, rare types). The result
+    is still right: the generic preset with the colour from the Canvas.
+  - No LAN mode. No files of 500 MB or more. No ARM on Windows or Linux.
+  - If something fails, read the Command console: "Another session" means
+    ElegooSlicer or an old tab is connected; "Offline in the cloud" means
+    the printer is off or has no Wi-Fi.
 
 
---------------------------------------------------------------------------------
-  ABOUT THE SECURITY WARNING IN ORCA
---------------------------------------------------------------------------------
+ABOUT THE SECURITY WARNING IN ORCA
+----------------------------------------
 
-  Orca scans every plugin's code and lists what it can do. For this plugin
-  it shows one item as "High". This is what it means:
+  Orca scans a plugin's code and lists what it can do. Here:
 
-  "Tries to read saved passwords, keys or sign-in tokens"  (High)
-    The plugin calls the Windows function CryptUnprotectData once, to decrypt
-    ITS OWN session file (plugin_data/elegoo_cc2_cloud/cc2_session.dat),
-    which it wrote itself, so that you stay signed in after a restart.
-    The scanner only sees the name of the function. It cannot tell whether
-    the file is the plugin's own or another program's.
-    The plugin does not read ElegooSlicer, browsers or any other application.
-    (An older version had a button for importing the ElegooSlicer session;
-    it was removed to make sure of this.)
-    The token it keeps only lets the holder use your Elegoo account's cloud
-    API, for example to control the printer. It is never logged and never
-    sent anywhere except Elegoo and Agora.
+  "Tries to read saved passwords, keys or sign-in tokens" (High)
+    The plugin calls one Windows function, CryptUnprotectData, to decrypt
+    ITS OWN session file (plugin_data/elegoo_cc2_cloud/cc2_session.dat) so
+    you stay signed in after a restart. The scanner sees only the function
+    name and cannot tell the plugin's own file from another program's. The
+    plugin reads nothing from ElegooSlicer, browsers or other applications
+    (an older version had an import button for the ElegooSlicer session; it
+    was removed). The token only lets its holder use your Elegoo account's
+    cloud API, for example to control the printer. It is never logged and
+    goes only to Elegoo and Agora.
 
   Smaller items ("Low"), all expected:
-    - "Its window loads content from the internet": the two Agora scripts
-      (messaging and camera) come from cdn.jsdelivr.net when the tab opens.
-    - "Runs compiled code that can't be reviewed": Windows system libraries
-      (WinHTTP, Winsock, DPAPI, the file dialog) are called through ctypes.
-      No binary is shipped with the plugin.
-    - "Searches your local network for devices": the plugin only listens on
-      127.0.0.1 (this PC), for Orca's Print button and for the sign-in page.
-    - "Reads environment variables": one variable, used by the tests.
+    - Window loads content from the internet: the two Agora scripts
+      (messaging, camera) come from cdn.jsdelivr.net.
+    - Runs compiled code: Windows system libraries (WinHTTP, Winsock, DPAPI,
+      file dialog) through ctypes. No binary is shipped.
+    - Searches your local network: it only listens on 127.0.0.1, for Orca's
+      Print button and the sign-in page.
+    - Reads environment variables: a few, for data folders and desktop tools.
 
-  An earlier version also showed "Changes startup items or administrator
-  rights". That was a false alarm caused by a setting whose name contained
-  the word "autostart". It only controls starting the print after an upload.
-  The setting was renamed and the warning no longer appears.
+  An earlier "Changes startup items" warning was a false alarm: a setting
+  named "autostart" only starts the print after an upload. It was renamed.
 
-  The full source is public: github.com/0xpraet0rian/orca-elegoo-cc2-cloud
+  The source is public: github.com/0xpraet0rian/orca-elegoo-cc2-cloud
 
 
---------------------------------------------------------------------------------
-  PRIVACY
---------------------------------------------------------------------------------
+PRIVACY
+----------------------------------------
 
   - Your password passes through the plugin on its way to Elegoo's sign-in
     page. It is never stored or logged. Only the session Elegoo returns is
-    kept, using Windows DPAPI on Windows, the Keychain on macOS, or the
-    desktop keyring (Secret Service) on Linux; without one, a file only you
-    can read. That file is not encrypted.
-  - The plugin listens on 127.0.0.1 only (port 47890 for Orca's Print button).
-    Requests with another Host header are refused.
-  - Traffic goes to the Elegoo cloud and Agora (the cloud's messaging and
-    video service). The Agora scripts load from cdn.jsdelivr.net.
-  - The last Canvas slots (filament types, colours and names, nothing else)
-    are saved next to the session so the filament sync works at start-up.
+    kept: with Windows DPAPI, in the macOS Keychain or the Linux keyring
+    (Secret Service), else in a file only you can read (not encrypted).
+  - The plugin listens on 127.0.0.1 only (port 47890). Requests with another
+    Host header are refused.
+  - Traffic goes to the Elegoo cloud and Agora (its messaging and video
+    service).
+  - The last Canvas slots (types, colours, names) are saved next to the
+    session so the filament sync works at start-up.
 
 
---------------------------------------------------------------------------------
-  CREDITS
---------------------------------------------------------------------------------
+CREDITS
+----------------------------------------
 
-  Plugin by 0xpraet0rian  https://0xpraet0rian.github.io/
-  Protocol worked out from the public elegoo-link sources (Apache-2.0), the
-  OrcaSlicer plugin documentation and traffic from the author's own printer.
+  Plugin by 0xpraet0rian, https://0xpraet0rian.github.io/. Linux support by
+  Berkwe. Protocol worked out from the public elegoo-link sources
+  (Apache-2.0), the OrcaSlicer plugin documentation and traffic from the
+  author's own printer.
 
   Personal project, not affiliated with or endorsed by Elegoo or the
   OrcaSlicer project. Use at your own risk: it can start prints, move axes
   and heat the printer.
-================================================================================
