@@ -2217,6 +2217,37 @@ def _remote_name(p):
     return "".join(c if (c.isalnum() or c in "._- ()") else "_" for c in base)
 
 
+def _download_task_id():
+    """One task id per printer, like elegoo-link (it uses the serial number): an old, forgotten download task is then the one the
+    cancel before a new request hits. Falls back to a random id when the serial is not known yet."""
+    return HUB.sn or SESSION.get().get("sn", "") or uuid.uuid4().hex
+
+
+def _printer_download(name, url, md5hex, task):
+    """Ask the printer to fetch an uploaded file (method 1057), the way ElegooSlicer / elegoo-link do: cancel any old download task
+    first (1058) and wait a second, then ask. Error 1009 is PRINTER_BUSY in the CC2 protocol (the printer is occupied: a print or a
+    transfer is running, or an earlier download task is still registered): retry a few times, then say so plainly."""
+    HUB.downloads.pop(task, None)   # forget the last result of an earlier transfer
+    try:
+        HUB.request(1058, {"taskID": task}, timeout=8)   # nothing to cancel is fine
+    except Exception:
+        pass
+    time.sleep(1.0)
+    last = None
+    for attempt in range(3):
+        try:
+            return HUB.request(1057, {"filename": name, "url": url, "md5": md5hex, "taskID": task}, timeout=30)
+        except RuntimeError as e:
+            last = e
+            if "error_code 1009" not in str(e):
+                raise
+            HUB.log("1057 refused with 1009 (printer busy), attempt %d of 3" % (attempt + 1))
+            if attempt < 2:
+                time.sleep(6)
+    raise RuntimeError("the printer is busy (error 1009): it does not accept a file transfer while it is printing or preparing a print. "
+                       "Try again when it is idle. (%s)" % last)
+
+
 def _send_to_printer(p, update_fn, cancel_fn):
     name = _remote_name(p)
     cb = lambda pct: update_fn and update_fn(ST_UPLOAD, pct, "Uploading to Elegoo cloud")
@@ -2228,11 +2259,11 @@ def _send_to_printer(p, update_fn, cancel_fn):
     except Exception as e:
         HUB._log_entry("Upload to cloud", name, False, str(e), (time.time() - t_up) * 1000)
         raise
-    task = uuid.uuid4().hex
+    task = _download_task_id()
     update_fn and update_fn(ST_SEND, 0, "Printer is downloading the file")
     try:
         # verified live: result error_code 0, then 6006 {progress:100,status:0,taskID}
-        HUB.request(1057, {"filename": name, "url": url, "md5": md5hex, "taskID": task}, timeout=30)
+        _printer_download(name, url, md5hex, task)
         t0 = last_change = time.time()
         last = None
         while time.time() - t0 < 900:
@@ -2507,8 +2538,8 @@ class LanBridge(LoginProxy):
 
     def _to_cloud(self, name, data):
         url, md5hex = upload_gcode(data, name)
-        task = uuid.uuid4().hex
-        HUB.request(1057, {"filename": name, "url": url, "md5": md5hex, "taskID": task}, timeout=30)
+        task = _download_task_id()
+        _printer_download(name, url, md5hex, task)
         t0 = last = time.time()
         try:
             while time.time() - t0 < 150:      # Orca waits at most ~180 s per request
