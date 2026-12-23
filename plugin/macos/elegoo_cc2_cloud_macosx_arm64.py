@@ -72,6 +72,8 @@ SESSION_FILE = _DATA / "cc2_session.dat"
 # Orca grants a macOS command only when its whole argument list matches, so these never vary.
 MAC_OPEN = ["/usr/bin/open", str(_DATA / "cc2_open.html")]
 MAC_SECURITY = ["/usr/bin/security", "-i"]
+PICK_TITLE = "Send G-code to the printer"
+MAC_PICK = ["/usr/bin/osascript", "-e", 'POSIX path of (choose file with prompt "%s" of type {"gcode", "3mf"})' % PICK_TITLE]
 UA = "Mozilla/5.0"
 
 # update_fn stage numbers (Bambu-style guess: 1 upload, 3 sending, 5 wait printer, 6 finished, 7 error)
@@ -330,11 +332,10 @@ else:
 
     def _pick_gcode():
         """Use a desktop-native dialog when available, including on Wayland. On macOS: the system open panel."""
-        title = "Send G-code to the printer"
+        title = PICK_TITLE
         if IS_MACOS:
-            script = 'POSIX path of (choose file with prompt "%s" of type {"gcode", "3mf"})' % title
             try:
-                result = subprocess.run(["/usr/bin/osascript", "-e", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900)
+                result = subprocess.run(MAC_PICK, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900)
             except subprocess.TimeoutExpired:
                 return ""
             except OSError as error:
@@ -3690,7 +3691,7 @@ class ElegooCC2Plugin(orca.base):
     def register_capabilities(self):
         try:
             if IS_MACOS:
-                orca.request_permissions(threading=True, fs_readwrite=[os.devnull], process=[str(MAC_OPEN), str(MAC_SECURITY)],
+                orca.request_permissions(threading=True, fs_readwrite=[os.devnull], process=[str(MAC_OPEN), str(MAC_SECURITY), str(MAC_PICK)],
                                          network=["http://127.0.0.1", "https://account.elegoo.com", BASE, "https://iot.elegoo.com"])
             else:
                 orca.request_permissions(threading=True)
