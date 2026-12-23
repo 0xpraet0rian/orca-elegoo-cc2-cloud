@@ -1741,6 +1741,9 @@ class Hub:
         meth = m.get("method")
         if meth == 6006:
             r = _dict(m.get("result")) or _dict(m.get("params"))
+            # The printer ends a download with {progress: 0, status: 1}, which can replace the 100 % event before it is read.
+            if r.get("status") == 1 and r.get("error_code") in (0, None):
+                r["progress"] = 100
             self.downloads[str(r.get("taskID"))] = r
             return
         if meth in (6000, 6008):
