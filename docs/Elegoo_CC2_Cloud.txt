@@ -12,7 +12,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   License .... PolyForm Noncommercial 1.0.0 (free for personal and other
                non-commercial use, not for sale or commercial use)
   Status ..... experimental, tested on one printer. Linux (contributed by
-               Berkwe) and macOS have not been run on a real machine yet.
+               Berkwe) has not been run on a real machine yet; macOS has been
+               run on Apple Silicon only.
 
 
 WHAT IT DOES
@@ -20,8 +21,9 @@ WHAT IT DOES
 
   PRINT FROM ORCA
     Slice, press Print. The file goes to the Elegoo cloud, the printer
-    downloads it and the print starts by itself. Each colour is matched to a
-    filament slot by filament type.
+    downloads it and the print starts by itself. Each filament is matched to
+    a slot by type, then by colour. When no slot clearly matches, the file is
+    sent but not started: press Print on it in "Printer files".
 
   FILAMENT SYNC (Canvas to Orca)
     Orca's own "Synchronize filament list" button fills your filament list
@@ -86,7 +88,7 @@ SETUP (once)
   MACOS: nothing to install. The session goes into the Keychain (a locked
   login keychain may show an unlock dialog; the plugin stops waiting after
   15 seconds). If the Keychain refuses it, the Log says so and the session
-  goes to a private file. Not run on a Mac yet: please report what happens.
+  goes to a private file. Please report what happens.
 
 
 PRINTING

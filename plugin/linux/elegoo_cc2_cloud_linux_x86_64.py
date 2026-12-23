@@ -26,9 +26,11 @@ import re
 import base64
 import collections
 import hashlib
+import html
 import http.client
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -67,6 +69,11 @@ else:
     _DEFAULT_DATA = _config / "OrcaSlicer" / "plugin_data" / AGENT_ID
 _DATA = Path(os.environ.get("CC2_DATA_DIR") or _DEFAULT_DATA)
 SESSION_FILE = _DATA / "cc2_session.dat"
+# Orca grants a macOS command only when its whole argument list matches, so these never vary.
+MAC_OPEN = ["/usr/bin/open", str(_DATA / "cc2_open.html")]
+MAC_SECURITY = ["/usr/bin/security", "-i"]
+PICK_TITLE = "Send G-code to the printer"
+MAC_PICK = ["/usr/bin/osascript", "-e", 'POSIX path of (choose file with prompt "%s" of type {"gcode", "3mf"})' % PICK_TITLE]
 UA = "Mozilla/5.0"
 
 # update_fn stage numbers (Bambu-style guess: 1 upload, 3 sending, 5 wait printer, 6 finished, 7 error)
@@ -325,11 +332,10 @@ else:
 
     def _pick_gcode():
         """Use a desktop-native dialog when available, including on Wayland. On macOS: the system open panel."""
-        title = "Send G-code to the printer"
+        title = PICK_TITLE
         if IS_MACOS:
-            script = 'POSIX path of (choose file with prompt "%s" of type {"gcode", "3mf"})' % title
             try:
-                result = subprocess.run(["/usr/bin/osascript", "-e", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900)
+                result = subprocess.run(MAC_PICK, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900)
             except subprocess.TimeoutExpired:
                 return ""
             except OSError as error:
@@ -375,7 +381,8 @@ else:
     def _open_url(url):
         if IS_MACOS:
             try:
-                result = subprocess.run(["/usr/bin/open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                _atomic_write(Path(MAC_OPEN[1]), ('<!doctype html><meta http-equiv="refresh" content="0;url=%s">' % html.escape(url)).encode())
+                result = subprocess.run(MAC_OPEN, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
             except (OSError, subprocess.TimeoutExpired) as error:
                 raise OSError("macOS could not open your default browser.") from error
             if result.returncode:
@@ -784,17 +791,39 @@ _KEYRING_MARKER = b"CC2:SecretService:v1"
 def _keychain_call(action, data=None):
     """macOS Keychain through /usr/bin/security. Same contract as _secret_call. The secret is hex encoded and sent to
     `security -i` on stdin, so it never appears in a command line. `security -i` reads one command per line (about 4000
-    characters at most), so the secret is stored in chunks, one item per chunk. Unverified on a real Mac."""
-    tool = "/usr/bin/security"
+    characters at most), so the secret is stored in chunks, one item per chunk."""
     account = hashlib.sha256(os.fsencode(_DATA.resolve())).hexdigest()
     chunk = 1500                                  # bytes, 3000 hex characters per command line
     item = lambda i: ["-a", "%s-%d" % (account, i), "-s", AGENT_ID]
 
-    def run(args, stdin=None):
+    def run(args):
+        # Raw pipes: subprocess.PIPE opens descriptors, which Orca asks about separately. One line always fits a pipe buffer.
+        pipes = [os.pipe() for _ in range(3)]
+        (in_r, in_w), (out_r, out_w), (err_r, err_w) = pipes
+        is_open = {fd for pair in pipes for fd in pair}
+
+        def close(*fds):
+            for fd in fds:
+                is_open.discard(fd)
+                os.close(fd)
+
+        def drain(fd):
+            parts = []
+            while part := os.read(fd, 65536):
+                parts.append(part)
+            return b"".join(parts)
+
         try:
-            return subprocess.run([tool] + args, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+            os.write(in_w, (" ".join(args) + "\n").encode("ascii"))
+            close(in_w)
+            result = subprocess.run(MAC_SECURITY, stdin=in_r, stdout=out_w, stderr=err_w, timeout=15)
+            close(out_w, err_w)
+            result.stdout, result.stderr = drain(out_r), drain(err_r)
+            return result
         except (OSError, subprocess.TimeoutExpired):
             return None
+        finally:
+            close(*list(is_open))
 
     if action == "lookup":
         parts = []
@@ -814,8 +843,7 @@ def _keychain_call(action, data=None):
     if action == "store":
         chunks = [data[i:i + chunk] for i in range(0, len(data), chunk)] or [b""]
         for i, part in enumerate(chunks):
-            line = 'add-generic-password %s -l "OrcaSlicer Elegoo CC2 Cloud" -w %s -U\n' % (" ".join(item(i)), part.hex())
-            r = run(["-i"], line.encode("ascii"))
+            r = run(["add-generic-password"] + item(i) + ["-l", '"OrcaSlicer Elegoo CC2 Cloud"', "-w", part.hex(), "-U"])
             if r is None:
                 return None
         for i in range(len(chunks), 64):          # chunks of an older, longer session
@@ -1093,7 +1121,6 @@ class Hub:
         self.poll_stop = threading.Event()
         self.poll_thread = None
         self.ui_thread = None
-        self.outbox = collections.deque()          # critical items: never evicted
         self.outlogs = collections.deque(maxlen=120)
         self.out_status = None                      # only the latest status matters
         self.printer_online = True
@@ -1141,34 +1168,26 @@ class Hub:
         except Exception:
             pass
 
-    # ---- ui bridge: only the UI thread talks to the webview; other threads use an outbox
-    # that the page drains by polling ({"type":"pull"} every few hundred ms).
+    # ---- ui bridge: post_message queues on Orca's UI thread, so any thread may call it. Frequent status and
+    # log items from other threads wait for the page's {"type":"pull"} instead, which slows down in a hidden tab.
     def _post(self, obj):
         page = self.page
         if page is None or not self.page_ready:
             return False
-        if threading.get_ident() == self.ui_thread:
+        if threading.get_ident() == self.ui_thread or obj.get("type") not in ("status", "log"):
             try:
                 page.post_message(obj)
             except Exception as e:  # noqa
                 self.logs.append("post_message failed: %r" % e)
             return True
-        t = obj.get("type")
-        if t == "status":
+        if obj["type"] == "status":
             self.out_status = obj
-        elif t == "log":
-            self.outlogs.append(obj)
         else:
-            self.outbox.append(obj)
+            self.outlogs.append(obj)
         return True
 
     def _drain(self):
         items = []
-        while self.outbox:
-            try:
-                items.append(self.outbox.popleft())
-            except IndexError:
-                break
         while self.outlogs:
             try:
                 items.append(self.outlogs.popleft())
@@ -1192,11 +1211,6 @@ class Hub:
             except Exception as e:  # noqa
                 self.logs.append("post_message failed: %r" % e)
 
-    def _drop_publish(self, rid):
-        keep = [x for x in list(self.outbox) if not (x.get("type") == "publish" and x.get("id") == rid)]
-        self.outbox.clear()
-        self.outbox.extend(keep)
-
     # ---- events from the JS page (UI thread; keep it quick)
     def on_page_message(self, data):
         self.ui_thread = threading.get_ident()
@@ -1211,7 +1225,6 @@ class Hub:
             elif t == "ready":
                 self.s_cursor = 0
                 self.c_cursor = 0
-                self.outbox.clear()
                 self.outlogs.clear()
                 self.out_status = None
                 self.page_ready = True
@@ -1715,6 +1728,9 @@ class Hub:
         meth = m.get("method")
         if meth == 6006:
             r = _dict(m.get("result")) or _dict(m.get("params"))
+            # The printer ends a download with {progress: 0, status: 1}, which can replace the 100 % event before it is read.
+            if r.get("status") == 1 and r.get("error_code") in (0, None):
+                r["progress"] = 100
             self.downloads[str(r.get("taskID"))] = r
             return
         if meth in (6000, 6008):
@@ -1985,7 +2001,6 @@ class Hub:
         with self.lock:
             self.pending.pop(rid, None)
         if not ok:
-            self._drop_publish(rid)
             raise RuntimeError("printer did not answer method %s" % method)
         res = _dict((slot[1] or {}).get("result"))
         ec = res.get("error_code", 0)
@@ -2496,10 +2511,31 @@ class LanBridge(LoginProxy):
         return self._json(c, {"error_code": 0, "message": "OK"})
 
     @staticmethod
-    def _filament_types(data):
-        import re
-        m = re.search(rb"; filament_type = ([^\r\n]*)", data[-200000:])
-        return [x.strip().upper() for x in m.group(1).decode("latin-1").split(";")] if m else []
+    def _match_slots(data, trays):
+        """slot_map for the filaments the G-code uses: same type, then closest colour. Raises when the colour leaves a doubt."""
+        def header(key, part):
+            m = re.search(rb"^; " + key + rb"\s*[=:]\s*([^\r\n]*)", part, re.M)
+            return m.group(1).decode("latin-1") if m else ""
+
+        def rgb(color):
+            return tuple(bytes.fromhex(color.strip().lstrip("#")[:6].ljust(6, "0")))
+
+        types = [x.strip().strip('"').upper() for x in header(b"filament_type", data[-200000:]).split(";")]
+        colors = header(b"filament_colour", data[-200000:]).split(";")
+        used = [int(x) - 1 for x in header(b"filament", data[:200000]).split(",") if x.strip().isdigit()] or range(len(types))
+        slots, free = [], list(trays)
+        for i in sorted(used):
+            fits = [t for t in free if t["type"] == types[i]]
+            if not fits:
+                raise RuntimeError("no free slot holds %s for filament %d" % (types[i], i + 1))
+            ranked = sorted(((math.dist(rgb(colors[i]), rgb(t["color"])), t) for t in fits), key=lambda x: x[0])
+            best, pick = ranked[0]
+            rival = next((d for d, t in ranked if rgb(t["color"]) != rgb(pick["color"])), math.inf)
+            if best > 90 or rival - best < 25:
+                raise RuntimeError("no slot clearly matches the colour %s of filament %d" % (colors[i], i + 1))
+            free.remove(pick)
+            slots.append({"t": i, "canvas_id": pick["canvas_id"], "tray_id": pick["tray_id"]})
+        return slots
 
     def _start_after_upload(self, name, data):
         HUB.tl.src = "orca"
@@ -2519,15 +2555,13 @@ class LanBridge(LoginProxy):
             for cv in _dict(r.get("canvas_info")).get("canvas_list", []):
                 if cv.get("connected"):
                     for t in cv.get("tray_list", []):
-                        trays.append((cv.get("canvas_id", 0), t.get("tray_id", 0), str(t.get("filament_type", "")).upper()))
-            types = self._filament_types(data) or ["PLA"]
-            slots, used = [], set()
-            for i, ft in enumerate(types):
-                pick = next((t for t in trays if t[2] == ft and (t[0], t[1]) not in used), None) or                        next((t for t in trays if (t[0], t[1]) not in used), None) or (trays[0] if trays else None)
-                if pick:
-                    used.add((pick[0], pick[1]))
-                    slots.append({"t": i, "canvas_id": pick[0], "tray_id": pick[1]})
-            HUB.log("auto-start slot map: %s (filament types %s)" % (slots, types))
+                        trays.append({"canvas_id": cv.get("canvas_id", 0), "tray_id": t.get("tray_id", 0),
+                                      "type": str(t.get("filament_type", "")).upper(), "color": str(t.get("filament_color") or "")})
+            try:
+                slots = self._match_slots(data, trays)
+            except (RuntimeError, ValueError, IndexError) as e:
+                raise RuntimeError("%s; choose the slot in Printer files" % e) from e
+            HUB.log("auto-start slot map: %s" % slots)
             cfg = {"delay_video": False, "printer_check": False, "print_layout": "A", "bedlevel_force": False, "slot_map": slots}
             HUB.request(1020, {"filename": name, "storage_media": "local", "config": cfg}, timeout=30)
             HUB._poke_status()
@@ -3193,8 +3227,8 @@ PAGE_HTML = r"""<!doctype html><meta charset="utf-8">
   }
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js" integrity="sha384-nEBEVgyI2NqZovBo9hYEVNyLzraxk3s+sBckZTrRBrQmzrOlRjbPxWAB/xT9U54s" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js" integrity="sha384-SnlzD5kVi6mj+Ynn1eiYHVK+0Z6jVXQcdQ9TBn5JrrflGJTXn3aVUunPsXBLW2p7" crossorigin="anonymous"></script>
 <script>
 const CC2_LINUX=__CC2_LINUX__;
 const $=id=>document.getElementById(id); const dec=new TextDecoder();
@@ -3205,6 +3239,10 @@ function L(s){ const l=$('log'); l.textContent+=s+'\n'; l.scrollTop=l.scrollHeig
 const AGORA_SDK={
   AgoraRTM:'https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js',
   AgoraRTC:'https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js'
+};
+const AGORA_HASH={
+  AgoraRTM:'sha384-nEBEVgyI2NqZovBo9hYEVNyLzraxk3s+sBckZTrRBrQmzrOlRjbPxWAB/xT9U54s',
+  AgoraRTC:'sha384-SnlzD5kVi6mj+Ynn1eiYHVK+0Z6jVXQcdQ9TBn5JrrflGJTXn3aVUunPsXBLW2p7'
 };
 const sdkLoads={};
 function loadAgora(name){
@@ -3219,6 +3257,8 @@ function loadAgora(name){
       };
       const timer=setTimeout(finish,12000);
       script.onload=script.onerror=finish;
+      script.integrity=AGORA_HASH[name];
+      script.crossOrigin='anonymous';
       script.src=url;
       document.head.appendChild(script);
     });
@@ -3631,7 +3671,11 @@ class CC2Page(orca.pages.PagesPluginCapabilityBase):
 class ElegooCC2Plugin(orca.base):
     def register_capabilities(self):
         try:
-            orca.request_permissions(threading=True)
+            if IS_MACOS:
+                orca.request_permissions(threading=True, fs_readwrite=[os.devnull], process=[str(MAC_OPEN), str(MAC_SECURITY), str(MAC_PICK)],
+                                         network=["http://127.0.0.1", "https://account.elegoo.com", BASE, "https://iot.elegoo.com"])
+            else:
+                orca.request_permissions(threading=True)
         except Exception as e:
             HUB.log("request_permissions failed: %r" % e)
         orca.register_capability(CC2Page)
