@@ -226,7 +226,6 @@ tables are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 ## Known limits
 
 - One cloud session per account: ElegooSlicer and this plugin cannot be connected together.
-- The Agora SDKs load from a CDN without an integrity hash.
 - Print history shows the raw status code reported by the printer; its meaning is not documented anywhere I found.
 - The first chunk of a Print waits for the whole cloud transfer (about two minutes for 5 MB), so Orca sits at 99% for a while.
 - Orca's plugin API is new and its printer-agent support is marked work in progress.

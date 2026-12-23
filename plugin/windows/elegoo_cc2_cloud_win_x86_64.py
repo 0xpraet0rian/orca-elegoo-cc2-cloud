@@ -3222,8 +3222,8 @@ PAGE_HTML = r"""<!doctype html><meta charset="utf-8">
   }
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js" integrity="sha384-nEBEVgyI2NqZovBo9hYEVNyLzraxk3s+sBckZTrRBrQmzrOlRjbPxWAB/xT9U54s" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js" integrity="sha384-SnlzD5kVi6mj+Ynn1eiYHVK+0Z6jVXQcdQ9TBn5JrrflGJTXn3aVUunPsXBLW2p7" crossorigin="anonymous"></script>
 <script>
 const CC2_LINUX=__CC2_LINUX__;
 const $=id=>document.getElementById(id); const dec=new TextDecoder();
@@ -3234,6 +3234,10 @@ function L(s){ const l=$('log'); l.textContent+=s+'\n'; l.scrollTop=l.scrollHeig
 const AGORA_SDK={
   AgoraRTM:'https://cdn.jsdelivr.net/npm/agora-rtm@2.3.0/agora-rtm.js',
   AgoraRTC:'https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N-production.js'
+};
+const AGORA_HASH={
+  AgoraRTM:'sha384-nEBEVgyI2NqZovBo9hYEVNyLzraxk3s+sBckZTrRBrQmzrOlRjbPxWAB/xT9U54s',
+  AgoraRTC:'sha384-SnlzD5kVi6mj+Ynn1eiYHVK+0Z6jVXQcdQ9TBn5JrrflGJTXn3aVUunPsXBLW2p7'
 };
 const sdkLoads={};
 function loadAgora(name){
@@ -3248,6 +3252,8 @@ function loadAgora(name){
       };
       const timer=setTimeout(finish,12000);
       script.onload=script.onerror=finish;
+      script.integrity=AGORA_HASH[name];
+      script.crossOrigin='anonymous';
       script.src=url;
       document.head.appendChild(script);
     });
