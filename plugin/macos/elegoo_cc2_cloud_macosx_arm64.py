@@ -2528,14 +2528,11 @@ class LanBridge(LoginProxy):
             fits = [t for t in free if t["type"] == types[i]]
             if not fits:
                 raise RuntimeError("no free slot holds %s for filament %d" % (types[i], i + 1))
-            if len(fits) > 1:
-                ranked = sorted(((math.dist(rgb(colors[i]), rgb(t["color"])), t) for t in fits), key=lambda x: x[0])
-                best, pick = ranked[0]
-                rival = next((d for d, t in ranked if rgb(t["color"]) != rgb(pick["color"])), math.inf)
-                if best > 90 or rival - best < 25:
-                    raise RuntimeError("no slot clearly matches the colour %s of filament %d" % (colors[i], i + 1))
-            else:
-                pick = fits[0]
+            ranked = sorted(((math.dist(rgb(colors[i]), rgb(t["color"])), t) for t in fits), key=lambda x: x[0])
+            best, pick = ranked[0]
+            rival = next((d for d, t in ranked if rgb(t["color"]) != rgb(pick["color"])), math.inf)
+            if best > 90 or rival - best < 25:
+                raise RuntimeError("no slot clearly matches the colour %s of filament %d" % (colors[i], i + 1))
             free.remove(pick)
             slots.append({"t": i, "canvas_id": pick["canvas_id"], "tray_id": pick["tray_id"]})
         return slots
