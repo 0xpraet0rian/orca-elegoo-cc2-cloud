@@ -67,7 +67,7 @@ A personal-use build, developed and tested by its author against one printer (Ce
 | Temperature / fan graphs, command console | works |
 | Orca's *Synchronize filament list* from the Canvas slots | works; may show a note about generic presets (see below) |
 | Linux x86_64 (community pull request) | Python 3 checks of the Linux code paths and review; **not run on a real Linux machine with Orca yet** |
-| macOS, Apple Silicon (experimental) | Sign-in, Keychain, Canvas slots, upload with Orca's *Print* button and start from *Printer files* work on macOS 27.2 with Orca 2.5.4; the camera, *Send G-code...* and the automatic start are not confirmed |
+| macOS, Apple Silicon (experimental) | Sign-in, Keychain, Canvas slots, upload with Orca's *Print* button, start from *Printer files* and the camera work on macOS 27.2 with Orca 2.5.4; *Send G-code...* and the automatic start are not confirmed |
 | macOS, Intel (experimental) | same source, not run on an Intel Mac yet |
 | Files of 500 MB or more | not implemented |
 | LAN mode | not supported |
