@@ -12,7 +12,8 @@ camera from OrcaSlicer 2.5.x, without ElegooSlicer and without LAN mode.
   License .... PolyForm Noncommercial 1.0.0 (free for personal and other
                non-commercial use, not for sale or commercial use)
   Status ..... experimental, tested on one printer. Linux (contributed by
-               Berkwe) and macOS have not been run on a real machine yet.
+               Berkwe) has not been run on a real machine yet; macOS has been
+               run on Apple Silicon only.
 
 
 WHAT IT DOES
@@ -87,7 +88,7 @@ SETUP (once)
   MACOS: nothing to install. The session goes into the Keychain (a locked
   login keychain may show an unlock dialog; the plugin stops waiting after
   15 seconds). If the Keychain refuses it, the Log says so and the session
-  goes to a private file. Not run on a Mac yet: please report what happens.
+  goes to a private file. Please report what happens.
 
 
 PRINTING

@@ -26,7 +26,7 @@
 | | |
 |---|---|
 | **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by type, then by colour; when no slot clearly matches, the file is sent but not started; switch off with *Start after Orca upload*) |
-| **Windows, Linux and macOS** | One Python source for Windows x86_64 and Linux x86_64, plus an experimental macOS build, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe. Neither Linux nor macOS has been run on a real machine by the maintainer yet (see *Status*) |
+| **Windows, Linux and macOS** | One Python source for Windows x86_64 and Linux x86_64, plus an experimental macOS build, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe. Neither Linux nor macOS has been run on a real machine by the maintainer yet; a contributor has run the Apple Silicon build (see *Status*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
 | **Filament sync** | The Canvas slots (type, colour and Elegoo's filament name) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them. Set *Preferences > Filament sync mode* to *Filament & Color* for the full list; *Color only* just recolours the filaments you already have. Slots are linked to the matching Elegoo preset (for example *PLA Matte* to *Elegoo PLA Matte*); types without an Elegoo preset use Orca's generic ones |
 | **Send G-code** | A button in the tab: pick a `.gcode` or `.gcode.3mf` with the native file dialog and upload it to the printer, then start it from *Printer files* |
@@ -67,7 +67,8 @@ A personal-use build, developed and tested by its author against one printer (Ce
 | Temperature / fan graphs, command console | works |
 | Orca's *Synchronize filament list* from the Canvas slots | works; may show a note about generic presets (see below) |
 | Linux x86_64 (community pull request) | Python 3 checks of the Linux code paths and review; **not run on a real Linux machine with Orca yet** |
-| macOS, Apple Silicon and Intel (experimental) | Python 3 checks with the Keychain, file dialog and browser tools simulated; **never run on a Mac, and the file name Orca expects locally is not confirmed** |
+| macOS, Apple Silicon (experimental) | Sign-in, Keychain, Canvas slots, upload with Orca's *Print* button and start from *Printer files* work on macOS 27.2 with Orca 2.5.4; the camera, *Send G-code...* and the automatic start are not confirmed |
+| macOS, Intel (experimental) | same source, not run on an Intel Mac yet |
 | Files of 500 MB or more | not implemented |
 | LAN mode | not supported |
 | Orca's *Print plate* path (filament dialog) for a non-Bambu printer | not possible in stock Orca; see *How it works* |
@@ -105,9 +106,9 @@ Notes:
 - The last Canvas slots are cached, so the filament sync works right after Orca starts; they are refreshed as soon as
   the cloud link is up.
 
-### macOS (experimental, untested)
+### macOS (experimental)
 
-Written from the Linux version without a Mac to try it on. It uses only tools that ship with macOS: the Keychain
+Orca asks once, when the plugin loads, for the hosts and the commands it needs. The plugin uses only tools that ship with macOS: the Keychain
 (`/usr/bin/security`) for the session, the system file panel (`/usr/bin/osascript`) for *Send G-code...* and
 `/usr/bin/open` for the browser sign-in. The session goes into the Keychain through `security` (split into small items,
 because `security -i` only takes short command lines). Because `security` creates the item, macOS normally shows no
@@ -231,7 +232,7 @@ tables are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - Orca's plugin API is new and its printer-agent support is marked work in progress.
 - Filament sync: Orca may show *"unknown or incompatible filaments mapped to generic preset"* for slots whose type has
   no Elegoo preset (PA, PET and the rare types). The result is still correct, with the generic preset and the right colour.
-- Windows and Linux x86_64 are the targets; macOS is experimental and untested; ARM on Windows or Linux is not supported.
+- Windows and Linux x86_64 are the targets; macOS is experimental; ARM on Windows or Linux is not supported.
 
 ## Troubleshooting
 
