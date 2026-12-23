@@ -20,8 +20,9 @@ WHAT IT DOES
 
   PRINT FROM ORCA
     Slice, press Print. The file goes to the Elegoo cloud, the printer
-    downloads it and the print starts by itself. Each colour is matched to a
-    filament slot by filament type.
+    downloads it and the print starts by itself. Each filament is matched to
+    a slot by type, then by colour. When no slot clearly matches, the file is
+    sent but not started: press Print on it in "Printer files".
 
   FILAMENT SYNC (Canvas to Orca)
     Orca's own "Synchronize filament list" button fills your filament list

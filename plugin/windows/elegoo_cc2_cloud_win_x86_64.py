@@ -30,6 +30,7 @@ import html
 import http.client
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -2525,10 +2526,34 @@ class LanBridge(LoginProxy):
         return self._json(c, {"error_code": 0, "message": "OK"})
 
     @staticmethod
-    def _filament_types(data):
-        import re
-        m = re.search(rb"; filament_type = ([^\r\n]*)", data[-200000:])
-        return [x.strip().upper() for x in m.group(1).decode("latin-1").split(";")] if m else []
+    def _match_slots(data, trays):
+        """slot_map for the filaments the G-code uses: same type, then closest colour. Raises when the colour leaves a doubt."""
+        def header(key, part):
+            m = re.search(rb"^; " + key + rb"\s*[=:]\s*([^\r\n]*)", part, re.M)
+            return m.group(1).decode("latin-1") if m else ""
+
+        def rgb(color):
+            return tuple(bytes.fromhex(color.strip().lstrip("#")[:6].ljust(6, "0")))
+
+        types = [x.strip().strip('"').upper() for x in header(b"filament_type", data[-200000:]).split(";")]
+        colors = header(b"filament_colour", data[-200000:]).split(";")
+        used = [int(x) - 1 for x in header(b"filament", data[:200000]).split(",") if x.strip().isdigit()] or range(len(types))
+        slots, free = [], list(trays)
+        for i in sorted(used):
+            fits = [t for t in free if t["type"] == types[i]]
+            if not fits:
+                raise RuntimeError("no free slot holds %s for filament %d" % (types[i], i + 1))
+            if len(fits) > 1:
+                ranked = sorted(((math.dist(rgb(colors[i]), rgb(t["color"])), t) for t in fits), key=lambda x: x[0])
+                best, pick = ranked[0]
+                rival = next((d for d, t in ranked if rgb(t["color"]) != rgb(pick["color"])), math.inf)
+                if best > 90 or rival - best < 25:
+                    raise RuntimeError("no slot clearly matches the colour %s of filament %d" % (colors[i], i + 1))
+            else:
+                pick = fits[0]
+            free.remove(pick)
+            slots.append({"t": i, "canvas_id": pick["canvas_id"], "tray_id": pick["tray_id"]})
+        return slots
 
     def _start_after_upload(self, name, data):
         HUB.tl.src = "orca"
@@ -2548,15 +2573,13 @@ class LanBridge(LoginProxy):
             for cv in _dict(r.get("canvas_info")).get("canvas_list", []):
                 if cv.get("connected"):
                     for t in cv.get("tray_list", []):
-                        trays.append((cv.get("canvas_id", 0), t.get("tray_id", 0), str(t.get("filament_type", "")).upper()))
-            types = self._filament_types(data) or ["PLA"]
-            slots, used = [], set()
-            for i, ft in enumerate(types):
-                pick = next((t for t in trays if t[2] == ft and (t[0], t[1]) not in used), None) or                        next((t for t in trays if (t[0], t[1]) not in used), None) or (trays[0] if trays else None)
-                if pick:
-                    used.add((pick[0], pick[1]))
-                    slots.append({"t": i, "canvas_id": pick[0], "tray_id": pick[1]})
-            HUB.log("auto-start slot map: %s (filament types %s)" % (slots, types))
+                        trays.append({"canvas_id": cv.get("canvas_id", 0), "tray_id": t.get("tray_id", 0),
+                                      "type": str(t.get("filament_type", "")).upper(), "color": str(t.get("filament_color") or "")})
+            try:
+                slots = self._match_slots(data, trays)
+            except (RuntimeError, ValueError, IndexError) as e:
+                raise RuntimeError("%s; choose the slot in Printer files" % e) from e
+            HUB.log("auto-start slot map: %s" % slots)
             cfg = {"delay_video": False, "printer_check": False, "print_layout": "A", "bedlevel_force": False, "slot_map": slots}
             HUB.request(1020, {"filename": name, "storage_media": "local", "config": cfg}, timeout=30)
             HUB._poke_status()

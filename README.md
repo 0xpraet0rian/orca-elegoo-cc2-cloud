@@ -25,7 +25,7 @@
 
 | | |
 |---|---|
-| **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by filament type; switch off with *Start after Orca upload*) |
+| **Print from Orca** | Slice and press Orca's normal *Print* button. A small local bridge answers as an Elegoo Link printer, the plugin uploads the file to the Elegoo cloud, the printer downloads it and the print **starts by itself** (filament slots matched by type, then by colour; when no slot clearly matches, the file is sent but not started; switch off with *Start after Orca upload*) |
 | **Windows, Linux and macOS** | One Python source for Windows x86_64 and Linux x86_64, plus an experimental macOS build, shipped under the platform file names Orca expects. The Linux support was contributed by Berkwe. Neither Linux nor macOS has been run on a real machine by the maintainer yet (see *Status*) |
 | **Built-in guide** | A *Guide* button next to the theme selector opens a pop-up that explains the one-time setup, the upload and the automatic start |
 | **Filament sync** | The Canvas slots (type, colour and Elegoo's filament name) are reported to Orca, so Orca's own *Synchronize filament list* button in the Filament section fills your filament list from them. Set *Preferences > Filament sync mode* to *Filament & Color* for the full list; *Color only* just recolours the filaments you already have. Slots are linked to the matching Elegoo preset (for example *PLA Matte* to *Elegoo PLA Matte*); types without an Elegoo preset use Orca's generic ones |
