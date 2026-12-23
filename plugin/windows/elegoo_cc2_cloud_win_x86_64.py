@@ -1121,7 +1121,6 @@ class Hub:
         self.poll_stop = threading.Event()
         self.poll_thread = None
         self.ui_thread = None
-        self.outbox = collections.deque()          # critical items: never evicted
         self.outlogs = collections.deque(maxlen=120)
         self.out_status = None                      # only the latest status matters
         self.printer_online = True
@@ -1169,34 +1168,26 @@ class Hub:
         except Exception:
             pass
 
-    # ---- ui bridge: only the UI thread talks to the webview; other threads use an outbox
-    # that the page drains by polling ({"type":"pull"} every few hundred ms).
+    # ---- ui bridge: post_message queues on Orca's UI thread, so any thread may call it. Frequent status and
+    # log items from other threads wait for the page's {"type":"pull"} instead, which slows down in a hidden tab.
     def _post(self, obj):
         page = self.page
         if page is None or not self.page_ready:
             return False
-        if threading.get_ident() == self.ui_thread or obj.get("type") not in ("status", "log"):   # WebKit slows the page's pull timer while its tab is hidden
+        if threading.get_ident() == self.ui_thread or obj.get("type") not in ("status", "log"):
             try:
                 page.post_message(obj)
             except Exception as e:  # noqa
                 self.logs.append("post_message failed: %r" % e)
             return True
-        t = obj.get("type")
-        if t == "status":
+        if obj["type"] == "status":
             self.out_status = obj
-        elif t == "log":
-            self.outlogs.append(obj)
         else:
-            self.outbox.append(obj)
+            self.outlogs.append(obj)
         return True
 
     def _drain(self):
         items = []
-        while self.outbox:
-            try:
-                items.append(self.outbox.popleft())
-            except IndexError:
-                break
         while self.outlogs:
             try:
                 items.append(self.outlogs.popleft())
@@ -1220,11 +1211,6 @@ class Hub:
             except Exception as e:  # noqa
                 self.logs.append("post_message failed: %r" % e)
 
-    def _drop_publish(self, rid):
-        keep = [x for x in list(self.outbox) if not (x.get("type") == "publish" and x.get("id") == rid)]
-        self.outbox.clear()
-        self.outbox.extend(keep)
-
     # ---- events from the JS page (UI thread; keep it quick)
     def on_page_message(self, data):
         self.ui_thread = threading.get_ident()
@@ -1239,7 +1225,6 @@ class Hub:
             elif t == "ready":
                 self.s_cursor = 0
                 self.c_cursor = 0
-                self.outbox.clear()
                 self.outlogs.clear()
                 self.out_status = None
                 self.page_ready = True
@@ -2016,7 +2001,6 @@ class Hub:
         with self.lock:
             self.pending.pop(rid, None)
         if not ok:
-            self._drop_publish(rid)
             raise RuntimeError("printer did not answer method %s" % method)
         res = _dict((slot[1] or {}).get("result"))
         ec = res.get("error_code", 0)
