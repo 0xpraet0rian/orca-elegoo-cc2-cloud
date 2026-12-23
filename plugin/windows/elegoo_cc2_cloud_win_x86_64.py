@@ -1173,7 +1173,7 @@ class Hub:
         page = self.page
         if page is None or not self.page_ready:
             return False
-        if threading.get_ident() == self.ui_thread:
+        if threading.get_ident() == self.ui_thread or obj.get("type") not in ("status", "log"):   # WebKit slows the page's pull timer while its tab is hidden
             try:
                 page.post_message(obj)
             except Exception as e:  # noqa
