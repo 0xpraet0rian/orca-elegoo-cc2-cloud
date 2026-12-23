@@ -26,6 +26,7 @@ import re
 import base64
 import collections
 import hashlib
+import html
 import http.client
 import io
 import json
@@ -67,6 +68,9 @@ else:
     _DEFAULT_DATA = _config / "OrcaSlicer" / "plugin_data" / AGENT_ID
 _DATA = Path(os.environ.get("CC2_DATA_DIR") or _DEFAULT_DATA)
 SESSION_FILE = _DATA / "cc2_session.dat"
+# Orca grants a macOS command only when its whole argument list matches, so these never vary.
+MAC_OPEN = ["/usr/bin/open", str(_DATA / "cc2_open.html")]
+MAC_SECURITY = ["/usr/bin/security", "-i"]
 UA = "Mozilla/5.0"
 
 # update_fn stage numbers (Bambu-style guess: 1 upload, 3 sending, 5 wait printer, 6 finished, 7 error)
@@ -375,7 +379,8 @@ else:
     def _open_url(url):
         if IS_MACOS:
             try:
-                result = subprocess.run(["/usr/bin/open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                _atomic_write(Path(MAC_OPEN[1]), ('<!doctype html><meta http-equiv="refresh" content="0;url=%s">' % html.escape(url)).encode())
+                result = subprocess.run(MAC_OPEN, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
             except (OSError, subprocess.TimeoutExpired) as error:
                 raise OSError("macOS could not open your default browser.") from error
             if result.returncode:
@@ -784,17 +789,39 @@ _KEYRING_MARKER = b"CC2:SecretService:v1"
 def _keychain_call(action, data=None):
     """macOS Keychain through /usr/bin/security. Same contract as _secret_call. The secret is hex encoded and sent to
     `security -i` on stdin, so it never appears in a command line. `security -i` reads one command per line (about 4000
-    characters at most), so the secret is stored in chunks, one item per chunk. Unverified on a real Mac."""
-    tool = "/usr/bin/security"
+    characters at most), so the secret is stored in chunks, one item per chunk."""
     account = hashlib.sha256(os.fsencode(_DATA.resolve())).hexdigest()
     chunk = 1500                                  # bytes, 3000 hex characters per command line
     item = lambda i: ["-a", "%s-%d" % (account, i), "-s", AGENT_ID]
 
-    def run(args, stdin=None):
+    def run(args):
+        # Raw pipes: subprocess.PIPE opens descriptors, which Orca asks about separately. One line always fits a pipe buffer.
+        pipes = [os.pipe() for _ in range(3)]
+        (in_r, in_w), (out_r, out_w), (err_r, err_w) = pipes
+        is_open = {fd for pair in pipes for fd in pair}
+
+        def close(*fds):
+            for fd in fds:
+                is_open.discard(fd)
+                os.close(fd)
+
+        def drain(fd):
+            parts = []
+            while part := os.read(fd, 65536):
+                parts.append(part)
+            return b"".join(parts)
+
         try:
-            return subprocess.run([tool] + args, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+            os.write(in_w, (" ".join(args) + "\n").encode("ascii"))
+            close(in_w)
+            result = subprocess.run(MAC_SECURITY, stdin=in_r, stdout=out_w, stderr=err_w, timeout=15)
+            close(out_w, err_w)
+            result.stdout, result.stderr = drain(out_r), drain(err_r)
+            return result
         except (OSError, subprocess.TimeoutExpired):
             return None
+        finally:
+            close(*list(is_open))
 
     if action == "lookup":
         parts = []
@@ -814,8 +841,7 @@ def _keychain_call(action, data=None):
     if action == "store":
         chunks = [data[i:i + chunk] for i in range(0, len(data), chunk)] or [b""]
         for i, part in enumerate(chunks):
-            line = 'add-generic-password %s -l "OrcaSlicer Elegoo CC2 Cloud" -w %s -U\n' % (" ".join(item(i)), part.hex())
-            r = run(["-i"], line.encode("ascii"))
+            r = run(["add-generic-password"] + item(i) + ["-l", '"OrcaSlicer Elegoo CC2 Cloud"', "-w", part.hex(), "-U"])
             if r is None:
                 return None
         for i in range(len(chunks), 64):          # chunks of an older, longer session
@@ -3631,7 +3657,11 @@ class CC2Page(orca.pages.PagesPluginCapabilityBase):
 class ElegooCC2Plugin(orca.base):
     def register_capabilities(self):
         try:
-            orca.request_permissions(threading=True)
+            if IS_MACOS:
+                orca.request_permissions(threading=True, fs_readwrite=[os.devnull], process=[str(MAC_OPEN), str(MAC_SECURITY)],
+                                         network=["http://127.0.0.1", "https://account.elegoo.com", BASE, "https://iot.elegoo.com"])
+            else:
+                orca.request_permissions(threading=True)
         except Exception as e:
             HUB.log("request_permissions failed: %r" % e)
         orca.register_capability(CC2Page)
